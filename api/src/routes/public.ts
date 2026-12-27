@@ -92,6 +92,37 @@ export function publicRoutes(deps: AppDeps): Hono {
     }
     const page = numberParam(c.req.query('page'), { min: 1, max: 50, fallback: 1 });
     const { items, hasNextPage } = await anilist.search(q, page);
+
+    // Manually created library titles are not present in AniList/Kitsu, so
+    // include them in the first result page to keep them publicly discoverable.
+    if (page === 1) {
+      const library = await repos.listAnime({ q, page: 1, perPage: 100 });
+      const manual = library.items
+        .filter((record) => record.metadataSource === 'manual')
+        .filter((record) => !items.some((item) => item.slug === record.slug))
+        .map((record): AniListAnime => ({
+          anilistId: record.anilistId,
+          slug: record.slug,
+          title: record.title,
+          altTitles: { romaji: null, english: null, native: null },
+          description: record.description,
+          poster: record.poster,
+          banner: record.banner,
+          genres: record.genres,
+          releaseYear: record.releaseYear,
+          status: record.status,
+          averageScore: null,
+          episodesPlanned: null,
+          format: null,
+          popularity: null,
+        }));
+      return c.json({
+        anime: [...items, ...manual].slice(0, 50),
+        page,
+        hasNextPage: hasNextPage || library.total > manual.length,
+      });
+    }
+
     return c.json({ anime: items, page, hasNextPage });
   });
 
