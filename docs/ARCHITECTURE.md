@@ -108,18 +108,20 @@ export interface EpisodeSourceCandidate {
 export interface EpisodeSourceConnector {
   readonly id: string;             // unique connector id, e.g. "authorized-provider-x"
   readonly displayName: string;
-  readonly enabled: boolean;       // must remain false until authorized + tested
+  readonly enabled: boolean;       // only after authorization + testing
   fetchEpisodeSources(ctx: SyncContext, anilistId: number): Promise<EpisodeSourceCandidate[]>;
 }
 ```
 
-The cron trigger (`0 */6 * * *`) calls `runScheduledSync`, which:
+The six-hour Cron Trigger imports up to 30 trending/popular anime records and
+available episode names/numbers from the resilient AniList/Kitsu metadata
+service. Existing records are preserved and duplicates are skipped. Per-item
+errors are logged without stopping the remaining batch.
 
-1. logs start/end (visible in `wrangler tail` / observability),
-2. iterates the connector registry — **empty in Phase 1** — and performs no work otherwise,
-3. for future connectors: every candidate passes the **same embed allowlist and unique constraints** as manual entry, so a bad connector cannot inject arbitrary iframes or duplicate episodes.
-
-Rules for adding a connector (enforced socially, in review): you must have authorization or a documented API from the provider; never scrape hidden stream URLs; never bypass DRM or paywalls; never rehost files. **Do not claim automatic synchronization until a real connector is implemented and tested.**
+The video-source connector registry remains empty until a provider's documented
+API or explicit embedding authorization is available and tested. Metadata
+providers do not supply video streams. Never guess hidden stream URLs, bypass
+DRM/paywalls, remove third-party ads, or proxy/rehost protected media.
 
 ### 8. Rate limiting
 
