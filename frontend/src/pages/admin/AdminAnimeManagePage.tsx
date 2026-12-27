@@ -179,7 +179,7 @@ function LinkAniListForm({ animeId, currentLinkedId, onLinked }: { animeId: numb
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const officialUrl = /^\\d+$/.test(value.trim()) && Number(value) > 0
+  const officialUrl = /^\d+$/.test(value.trim()) && Number(value) > 0
     ? `https://anilist.co/anime/${Number(value)}`
     : null;
 
