@@ -15,7 +15,7 @@ interface KitsuResource {
   id: string;
   attributes?: {
     canonicalTitle?: string | null;
-    titles?: { en?: string | null; en_jp?: string | null; ja_jp?: string | null };
+    titles?: { en?: string | null; en_us?: string | null; en_jp?: string | null; ja_jp?: string | null };
     synopsis?: string | null;
     posterImage?: { large?: string | null; original?: string | null; small?: string | null } | null;
     coverImage?: { large?: string | null; original?: string | null } | null;
@@ -147,13 +147,13 @@ export class KitsuAnimeService {
           const attributes = item.attributes ?? {};
           const rawNumber = attributes.relativeNumber ?? attributes.number;
           const parsedNumber = Number(rawNumber);
-          const parsedSeason = Number(attributes.seasonNumber);
+          const parsedSeason = attributes.seasonNumber == null ? 1 : Number(attributes.seasonNumber);
           const length = attributes.length == null ? null : Number(attributes.length);
           episodes.push({
             externalId: item.id,
             episodeNumber: Number.isFinite(parsedNumber) && parsedNumber >= 0 ? parsedNumber : offset + index + 1,
-            seasonNumber: Number.isFinite(parsedSeason) && parsedSeason >= 0 ? parsedSeason : 1,
-            title: attributes.canonicalTitle || attributes.en_us || attributes.titles?.en || attributes.titles?.en_jp || attributes.titles?.ja_jp || `Episode ${offset + index + 1}`,
+            seasonNumber: Number.isFinite(parsedSeason) && parsedSeason > 0 ? parsedSeason : 1,
+            title: attributes.canonicalTitle || attributes.titles?.en_us || attributes.titles?.en || attributes.titles?.en_jp || attributes.titles?.ja_jp || `Episode ${offset + index + 1}`,
             airDate: attributes.airdate ?? null,
             length: Number.isFinite(length) ? length : null,
             thumbnail: attributes.thumbnail?.original || attributes.thumbnail?.large || attributes.thumbnail?.small || null,
