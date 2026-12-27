@@ -2,11 +2,9 @@
  * Cloudflare Worker entry point.
  *
  * - fetch: serves the Watchanime API (public + admin routes, sitemap, robots).
- * - scheduled: Cron Trigger handler — Phase 1 is a documented no-op that
- *   iterates an intentionally empty connector registry
- *   (see src/sync/connector.ts).
+ * - scheduled: imports catalogue metadata and episode lists every six hours,
+ *   then runs any separately authorized video-embed source connectors.
  */
-
 import type { Hono } from 'hono';
 import { createApp, type AppDeps } from './app';
 import { createD1Db } from './db/d1';
@@ -40,19 +38,22 @@ function parseCsv(value: string | undefined, fallback: string): string[] {
     .filter((entry) => entry.length > 0);
 }
 
+function createAnimeService(): ResilientAnimeService {
+  return new ResilientAnimeService(
+    new GraphqlAniListService(createCache('anilist')),
+    new KitsuAnimeService(createCache('kitsu')),
+  );
+}
+
 let cachedApp: Hono | null = null;
 
 function getApp(env: Env): Hono {
   if (cachedApp) return cachedApp;
   const db = createD1Db(env.DB);
-  const anilist = new ResilientAnimeService(
-    new GraphqlAniListService(createCache('anilist')),
-    new KitsuAnimeService(createCache('kitsu')),
-  );
   const deps: AppDeps = {
     db,
     repos: createRepositories(db),
-    anilist,
+    anilist: createAnimeService(),
     config: {
       jwtSecret: env.ADMIN_JWT_SECRET,
       setupKey: env.ADMIN_SETUP_KEY ?? null,
@@ -85,6 +86,6 @@ export default {
     return getApp(env).fetch(request, env, ctx);
   },
   scheduled(_event: unknown, env: Env, ctx: ExecutionContext): void {
-    ctx.waitUntil(runScheduledSync(env));
+    ctx.waitUntil(runScheduledSync(env, createAnimeService()));
   },
 };
