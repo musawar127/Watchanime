@@ -15,6 +15,7 @@ export const setupSchema = loginSchema.extend({
 
 export const linkAniListSchema = z.object({
   anilistId: z.number({ invalid_type_error: 'AniList ID must be a number' }).int().positive().max(10_000_000),
+  confirmMatch: z.literal(true, { errorMap: () => ({ message: 'Confirm that the AniList page matches this anime before linking' }) }),
 });
 
 export const importSchema = z.object({
