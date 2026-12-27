@@ -561,7 +561,7 @@ export default function AdminAnimeManagePage() {
                 key={episode.id}
                 episode={episode}
                 onMutate={state.refetch}
-                allowedHint="youtube.com · player.vimeo.com · dailymotion.com (see EMBED_ALLOWED_HOSTS)"
+                allowedHint="youtube.com · player.vimeo.com · dailymotion.com · megavid.buzz"
               />
             ))}
           </div>
