@@ -33,6 +33,42 @@ describe('Kitsu fallback mapping', () => {
     expect(mapped.episodesPlanned).toBe(12);
   });
 
+  it('maps episode metadata from the Kitsu episodes endpoint without any video URL', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      data: [{
+        id: 'episode-77',
+        attributes: {
+          canonicalTitle: 'A New Beginning',
+          titles: { en_us: 'A New Beginning' },
+          seasonNumber: 1,
+          number: 7,
+          relativeNumber: 7,
+          airdate: '2026-04-01',
+          length: 24,
+          thumbnail: { original: 'https://media.example/episode-77.jpg' },
+        },
+      }],
+      links: {},
+    }), {
+      status: 200,
+      headers: { 'content-type': 'application/vnd.api+json' },
+    })) as unknown as typeof fetch;
+    const service = new KitsuAnimeService(new MemoryTtlCache(), fetchImpl);
+    const episodes = await service.episodes(123);
+
+    expect(episodes).toEqual([{
+      externalId: 'episode-77',
+      episodeNumber: 7,
+      seasonNumber: 1,
+      title: 'A New Beginning',
+      airDate: '2026-04-01',
+      length: 24,
+      thumbnail: 'https://media.example/episode-77.jpg',
+    }]);
+    expect(String(fetchImpl.mock.calls[0]?.[0])).toContain('/anime/123/episodes?page[limit]=20');
+    expect(JSON.stringify(episodes)).not.toContain('video');
+  });
+
   it('uses Kitsu when AniList trending fails', async () => {
     const primary = {
       trending: vi.fn().mockRejectedValue(new Error('AniList 403')),

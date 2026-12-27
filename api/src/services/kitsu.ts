@@ -7,7 +7,7 @@ import { AppError } from '../lib/errors';
 import { slugify } from '../lib/slugify';
 import type { AnimeStatus } from '../types';
 import type { TtlCache } from './cache';
-import type { AniListAnime } from './anilist';
+import type { AniListAnime, EpisodeCatalogItem } from './anilist';
 
 const BASE = 'https://kitsu.io/api/edge';
 
@@ -25,6 +25,14 @@ interface KitsuResource {
     averageRating?: string | number | null;
     userCount?: number | null;
     subtype?: string | null;
+    // Episode resource attributes (same JSON:API endpoint).
+    en_us?: string | null;
+    seasonNumber?: number | null;
+    number?: number | null;
+    relativeNumber?: number | null;
+    airdate?: string | null;
+    length?: number | null;
+    thumbnail?: { original?: string | null; large?: string | null; small?: string | null } | null;
   };
 }
 interface KitsuResponse {
@@ -116,6 +124,49 @@ export class KitsuAnimeService {
     });
   }
 
+
+  /**
+   * Return episode names/numbers from Kitsu metadata only.
+   * No video or streaming URLs are requested or returned.
+   */
+  async episodes(kitsuAnimeId: number): Promise<EpisodeCatalogItem[]> {
+    const id = Math.abs(Math.trunc(kitsuAnimeId));
+    if (!Number.isSafeInteger(id) || id < 1) return [];
+    return this.cached(`kitsu:episodes:${id}`, async () => {
+      const episodes: EpisodeCatalogItem[] = [];
+      const pageSize = 20;
+      const maxEpisodes = 500;
+
+      for (let offset = 0; offset < maxEpisodes; offset += pageSize) {
+        const result = await this.request(
+          `anime/${id}/episodes?page[limit]=${pageSize}&page[offset]=${offset}`,
+        );
+        const page = result.data ?? [];
+        for (let index = 0; index < page.length; index += 1) {
+          const item = page[index];
+          const attributes = item.attributes ?? {};
+          const rawNumber = attributes.relativeNumber ?? attributes.number;
+          const parsedNumber = Number(rawNumber);
+          const parsedSeason = Number(attributes.seasonNumber);
+          const length = attributes.length == null ? null : Number(attributes.length);
+          episodes.push({
+            externalId: item.id,
+            episodeNumber: Number.isFinite(parsedNumber) && parsedNumber >= 0 ? parsedNumber : offset + index + 1,
+            seasonNumber: Number.isFinite(parsedSeason) && parsedSeason >= 0 ? parsedSeason : 1,
+            title: attributes.canonicalTitle || attributes.en_us || attributes.titles?.en || attributes.titles?.en_jp || attributes.titles?.ja_jp || `Episode ${offset + index + 1}`,
+            airDate: attributes.airdate ?? null,
+            length: Number.isFinite(length) ? length : null,
+            thumbnail: attributes.thumbnail?.original || attributes.thumbnail?.large || attributes.thumbnail?.small || null,
+          });
+        }
+        if (page.length < pageSize || !result.links?.next) break;
+      }
+
+      return episodes.sort(
+        (a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber,
+      );
+    });
+  }
 
   async byGenre(genre: string, page = 1, perPage = 24): Promise<{ items: AniListAnime[]; hasNextPage: boolean }> {
     const normalized = genre.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

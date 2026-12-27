@@ -78,6 +78,16 @@ export interface AniListAnime {
   popularity: number | null;
 }
 
+export interface EpisodeCatalogItem {
+  externalId: string;
+  episodeNumber: number;
+  seasonNumber: number;
+  title: string;
+  airDate: string | null;
+  length: number | null;
+  thumbnail: string | null;
+}
+
 export interface AniListService {
   trending(perPage?: number): Promise<AniListAnime[]>;
   popular(perPage?: number): Promise<AniListAnime[]>;
@@ -85,6 +95,8 @@ export interface AniListService {
   byGenre(genre: string, page?: number, perPage?: number): Promise<{ items: AniListAnime[]; hasNextPage: boolean }>;
   byId(anilistId: number): Promise<AniListAnime | null>;
   bestTitleMatch(term: string): Promise<AniListAnime | null>;
+  /** Optional episode metadata catalogue; it never includes video URLs. */
+  episodeCatalog?(anime: AniListAnime): Promise<EpisodeCatalogItem[]>;
 }
 
 interface RawMedia {

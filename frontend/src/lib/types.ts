@@ -35,6 +35,16 @@ export interface AniListAnime {
   popularity: number | null;
 }
 
+export interface EpisodeCatalogItem {
+  externalId: string;
+  episodeNumber: number;
+  seasonNumber: number;
+  title: string;
+  airDate: string | null;
+  length: number | null;
+  thumbnail: string | null;
+}
+
 export interface EpisodeSummary {
   id: number;
   episodeNumber: number;
@@ -56,11 +66,13 @@ export interface ImportedAnimeDetail {
   };
   episodes: EpisodeSummary[];
   episodeCount: number;
+  catalogEpisodes?: EpisodeCatalogItem[];
 }
 
 export interface AniListOnlyAnimeDetail {
   imported: false;
   anime: AniListAnime;
+  catalogEpisodes?: EpisodeCatalogItem[];
 }
 
 export type AnimeDetailResponse = ImportedAnimeDetail | AniListOnlyAnimeDetail;

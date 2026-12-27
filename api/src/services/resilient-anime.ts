@@ -2,7 +2,7 @@
  * Keep AniList as the canonical metadata source, with Kitsu as a discovery
  * fallback for trending, popular and search when AniList is unavailable.
  */
-import type { AniListAnime, AniListService } from './anilist';
+import type { AniListAnime, AniListService, EpisodeCatalogItem } from './anilist';
 import { KitsuAnimeService } from './kitsu';
 
 export class ResilientAnimeService implements AniListService {
@@ -33,6 +33,42 @@ export class ResilientAnimeService implements AniListService {
 
   byId(anilistId: number) {
     return this.primary.byId(anilistId);
+  }
+
+  async episodeCatalog(anime: AniListAnime): Promise<EpisodeCatalogItem[]> {
+    // Kitsu discovery records carry a negative ID to distinguish them from AniList IDs.
+    if (anime.anilistId < 0) {
+      return this.fallback.episodes(Math.abs(anime.anilistId));
+    }
+
+    const normalize = (value: string | null | undefined): string =>
+      (value ?? '')
+        .normalize('NFKD')
+        .replace(/[\\u0300-\\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+
+    const wanted = new Set(
+      [anime.title, anime.altTitles.english, anime.altTitles.romaji, anime.altTitles.native]
+        .map(normalize)
+        .filter(Boolean),
+    );
+    if (!wanted.size) return [];
+
+    // Search several known title variants; only exact title/alias matches are accepted.
+    for (const term of [anime.title, anime.altTitles.english, anime.altTitles.romaji]) {
+      if (!term) continue;
+      const { items } = await this.fallback.search(term, 1, 20);
+      const match = items.find((candidate) =>
+        [candidate.title, candidate.altTitles.english, candidate.altTitles.romaji, candidate.altTitles.native]
+          .some((title) => !!title && wanted.has(normalize(title))),
+      );
+      if (match?.anilistId && match.anilistId < 0) {
+        return this.fallback.episodes(Math.abs(match.anilistId));
+      }
+    }
+    return [];
   }
 
   async bestTitleMatch(term: string): Promise<AniListAnime | null> {

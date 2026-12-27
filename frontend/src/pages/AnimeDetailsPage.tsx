@@ -7,7 +7,7 @@ import { useJsonLd } from '../hooks/useJsonLd';
 import { EmptyState, ErrorState, SectionHeading } from '../components/States';
 import { genreSlug } from '../lib/genres';
 import { EPISODE_TYPE_LABELS, formatEpisodeNumber, statusBadgeClass, statusLabel, truncate } from '../lib/format';
-import type { EpisodeSummary } from '../lib/types';
+import type { EpisodeCatalogItem, EpisodeSummary } from '../lib/types';
 
 function Banner({ image, fallbackTitle }: { image: string; fallbackTitle: string }) {
   if (image) {
@@ -21,6 +21,28 @@ function Banner({ image, fallbackTitle }: { image: string; fallbackTitle: string
   return (
     <div className="h-28 overflow-hidden rounded-2xl border border-zinc-800/60 bg-gradient-to-r from-violet-950/60 via-zinc-900 to-zinc-950 sm:h-36">
       <span className="sr-only">{fallbackTitle}</span>
+    </div>
+  );
+}
+
+function CatalogEpisodeRow({ episode }: { episode: EpisodeCatalogItem }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-zinc-800/60 bg-zinc-900/40 px-4 py-3">
+      <span className="w-16 shrink-0 rounded-md border border-zinc-700/60 bg-zinc-900 px-2 py-1 text-center text-xs font-bold text-violet-300">
+        {formatEpisodeNumber(episode.episodeNumber)}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium text-zinc-200">
+          {episode.title || `Episode ${formatEpisodeNumber(episode.episodeNumber)}`}
+        </span>
+        <span className="mt-0.5 block text-[11px] text-zinc-500">
+          Season {episode.seasonNumber}{episode.airDate ? ` · ${episode.airDate}` : ''}
+          {episode.length ? ` · ${episode.length} min` : ''}
+        </span>
+      </span>
+      <span className="shrink-0 rounded-md border border-amber-500/20 bg-amber-500/5 px-2 py-1 text-[10px] font-semibold text-amber-300">
+        Player not added
+      </span>
     </div>
   );
 }
@@ -216,45 +238,64 @@ export default function AnimeDetailsPage() {
         </div>
       </div>
 
-      {imported && (
-        <div className="animate-fadein">
-          <SectionHeading
-            title="Episodes"
-            action={
-              <span className="text-xs text-zinc-500">{imported.episodeCount} in the library</span>
-            }
-          />
-          {imported.episodes.length > 0 ? (
-            <div className="grid gap-2 lg:grid-cols-2">
-              {imported.episodes.map((episode) => (
-                <EpisodeRow key={episode.id} episode={episode} />
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              title="No episodes yet"
-              message="This anime is in the library, but episodes have not been added yet. Check back soon."
+      {(() => {
+        const catalogue = [...(data.catalogEpisodes ?? [])].sort(
+          (a, b) => b.seasonNumber - a.seasonNumber || b.episodeNumber - a.episodeNumber,
+        );
+        const libraryEpisodes = imported?.episodes ?? [];
+        const episodeCount = catalogue.length || libraryEpisodes.length;
+        return (
+          <div className="animate-fadein">
+            <SectionHeading
+              title="Episodes"
+              action={<span className="text-xs text-zinc-500">{episodeCount} listed · newest first</span>}
             />
-          )}
-        </div>
-      )}
-
-      {anilistView && (
-        <div className="animate-fadein">
-          <SectionHeading title="Library status" />
-          <EmptyState
-            title="Not in the library yet"
-            message="This anime has not been imported, so no episodes or players are available. An admin can import it from AniList in the dashboard, then add episodes and authorized player sources."
-          >
-            <Link
-              to="/admin"
-              className="mt-4 rounded-lg border border-zinc-700 bg-zinc-900/60 px-4 py-1.5 text-xs font-semibold text-zinc-300 transition hover:border-violet-500/40"
-            >
-              Open admin dashboard
-            </Link>
-          </EmptyState>
-        </div>
-      )}
+            {catalogue.length > 0 ? (
+              <>
+                <div className="grid gap-2 lg:grid-cols-2">
+                  {catalogue.map((episode) => {
+                    const libraryEpisode = libraryEpisodes.find(
+                      (item) =>
+                        item.seasonNumber === episode.seasonNumber &&
+                        item.episodeNumber === episode.episodeNumber,
+                    );
+                    return libraryEpisode ? (
+                      <EpisodeRow key={`library-${libraryEpisode.id}`} episode={libraryEpisode} />
+                    ) : (
+                      <CatalogEpisodeRow key={`catalog-${episode.externalId}`} episode={episode} />
+                    );
+                  })}
+                </div>
+                <p className="mt-3 text-[11px] text-zinc-500">
+                  Episode names and numbers are catalogue information. A video player appears only when an authorised source is added.
+                </p>
+              </>
+            ) : libraryEpisodes.length > 0 ? (
+              <div className="grid gap-2 lg:grid-cols-2">
+                {[...libraryEpisodes]
+                  .sort((a, b) => b.seasonNumber - a.seasonNumber || b.episodeNumber - a.episodeNumber)
+                  .map((episode) => <EpisodeRow key={episode.id} episode={episode} />)}
+              </div>
+            ) : (
+              <EmptyState
+                title="Episode list not available yet"
+                message={imported
+                  ? "No episodes are listed by the catalogue provider and none have been added in the admin library yet."
+                  : "Episode metadata could not be found for this anime. An admin can still add episode details and authorised player sources."}
+              >
+                {!imported && (
+                  <Link
+                    to="/admin"
+                    className="mt-4 rounded-lg border border-zinc-700 bg-zinc-900/60 px-4 py-1.5 text-xs font-semibold text-zinc-300 transition hover:border-violet-500/40"
+                  >
+                    Open admin dashboard
+                  </Link>
+                )}
+              </EmptyState>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }

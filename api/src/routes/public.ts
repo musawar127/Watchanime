@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { AppDeps } from '../app';
+import type { AniListAnime, EpisodeCatalogItem } from '../services/anilist';
 import { ANILIST_GENRES, genreBySlug } from '../lib/genres';
 import { AppError, badRequest, notFound } from '../lib/errors';
 import { numberParam } from '../lib/validation';
@@ -31,6 +32,15 @@ function episodeSummary(episode: {
 export function publicRoutes(deps: AppDeps): Hono {
   const pub = new Hono();
   const { repos, anilist, config, limiters } = deps;
+
+  async function episodeCatalogFor(anime: AniListAnime): Promise<EpisodeCatalogItem[]> {
+    try {
+      return (await anilist.episodeCatalog?.(anime)) ?? [];
+    } catch {
+      // Episode metadata is optional; a provider outage must not break anime details.
+      return [];
+    }
+  }
 
   // General per-IP rate limiting (in-memory, per isolate — see docs/ARCHITECTURE.md §8).
   pub.use('*', async (c, next) => {
@@ -120,11 +130,29 @@ export function publicRoutes(deps: AppDeps): Hono {
         // enrichment is optional — DB record is served without it
       }
       const episodes = await repos.episodesForAnime(record.id);
+      const catalogueTarget: AniListAnime = {
+        anilistId: record.anilistId,
+        slug: record.slug,
+        title: record.title,
+        altTitles: enrichment?.altTitles ?? { romaji: null, english: null, native: null },
+        description: record.description,
+        poster: record.poster,
+        banner: record.banner,
+        genres: record.genres,
+        releaseYear: record.releaseYear,
+        status: record.status,
+        averageScore: enrichment?.averageScore ?? null,
+        episodesPlanned: enrichment?.episodesPlanned ?? null,
+        format: enrichment?.format ?? null,
+        popularity: null,
+      };
+      const catalogEpisodes = await episodeCatalogFor(catalogueTarget);
       return c.json({
         imported: true,
         anime: { ...record, anilist: enrichment },
         episodes: episodes.map(episodeSummary),
         episodeCount: episodes.length,
+        catalogEpisodes,
       });
     }
 
@@ -136,7 +164,13 @@ export function publicRoutes(deps: AppDeps): Hono {
     } catch {
       match = null;
     }
-    if (match) return c.json({ imported: false, anime: match });
+    if (match) {
+      return c.json({
+        imported: false,
+        anime: match,
+        catalogEpisodes: await episodeCatalogFor(match),
+      });
+    }
     throw notFound('Anime not found');
   });
 
