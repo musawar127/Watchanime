@@ -1,0 +1,22 @@
+{
+  "name": "watchanime",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Watchanime — anime discovery and streaming index built on Cloudflare Workers, Pages, D1 and the AniList GraphQL API.",
+  "workspaces": [
+    "api",
+    "frontend"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev:api": "npm run dev -w api",
+    "dev:web": "npm run dev -w frontend",
+    "build": "npm run build -w frontend",
+    "test": "npm run test -w api",
+    "typecheck": "npm run typecheck -w api && npm run typecheck -w frontend",
+    "db:migrate:local": "npm run db:migrate:local -w api",
+    "db:migrate:remote": "npm run db:migrate:remote -w api"
+  }
+}
