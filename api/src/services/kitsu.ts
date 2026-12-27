@@ -108,6 +108,16 @@ export class KitsuAnimeService {
     return value;
   }
 
+  async byId(kitsuAnimeId: number): Promise<AniListAnime | null> {
+    const id = Math.abs(Math.trunc(kitsuAnimeId));
+    if (!Number.isSafeInteger(id) || id < 1) return null;
+    return this.cached(`kitsu:id:${id}`, async () => {
+      const result = await this.request(`anime?filter[id]=${id}&page[limit]=1`);
+      const item = result.data?.[0];
+      return item ? mapKitsuAnime(item) : null;
+    });
+  }
+
   async trending(perPage = 24): Promise<AniListAnime[]> {
     const size = Math.min(20, Math.max(1, perPage));
     return this.cached(`kitsu:trending:${size}`, async () => {
