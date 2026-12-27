@@ -132,8 +132,8 @@ function normalizeStatus(raw: string | null | undefined): AnimeStatus {
 export function stripHtml(input: string | null | undefined): string {
   if (!input) return '';
   let text = input
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/p>/gi, '\n')
+    .replace(/<br\\s*\\/?>/gi, '\\n')
+    .replace(/<\\/p>/gi, '\\n')
     .replace(/<[^>]+>/g, '');
   text = text
     .replace(/&quot;/g, '"')
@@ -144,7 +144,7 @@ export function stripHtml(input: string | null | undefined): string {
     .replace(/&hellip;/g, '…')
     .replace(/&mdash;/g, '—')
     .replace(/&amp;/g, '&');
-  return text.replace(/\n{3,}/g, '\n\n').trim().slice(0, 2000);
+  return text.replace(/\\n{3,}/g, '\\n\\n').trim().slice(0, 2000);
 }
 
 /** Maps a raw AniList Media object to our model (pure — unit tested). */
@@ -177,6 +177,25 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function safeUpstreamErrorBody(body: string, contentType: string): string {
+  if (!body) return '';
+  if (contentType.toLowerCase().includes('json')) {
+    try {
+      const parsed = JSON.parse(body) as { errors?: Array<{ message?: string }> };
+      const message = parsed.errors?.map((item) => item.message).filter(Boolean).join('; ');
+      if (message) return message.slice(0, 300);
+    } catch {
+      // Fall through to a short, sanitized text preview.
+    }
+  }
+  return body.replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')
+    .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\\s+/g, ' ')
+    .trim()
+    .slice(0, 300);
+}
+
 export class GraphqlAniListService implements AniListService {
   private limiter = new FixedWindowRateLimiter(60_000, 25);
 
@@ -196,7 +215,6 @@ export class GraphqlAniListService implements AniListService {
         headers: {
           'content-type': 'application/json',
           accept: 'application/json',
-          // AniList's edge rejects some requests without an identifying User-Agent.
           'user-agent': 'Watchanime/1.0 (https://watchanime-2jk.pages.dev; anime metadata)',
         },
         body: JSON.stringify({ query, variables }),
@@ -217,7 +235,24 @@ export class GraphqlAniListService implements AniListService {
       }
     }
     if (!response.ok) {
-      throw new AppError(502, 'UPSTREAM_ERROR', `AniList responded with HTTP ${response.status}`);
+      const contentType = response.headers.get('content-type') ?? '';
+      const cfRay = response.headers.get('cf-ray');
+      const retryAfter = response.headers.get('retry-after');
+      const body = safeUpstreamErrorBody(await response.text(), contentType);
+      const diagnostics = [
+        `HTTP ${response.status}`,
+        body,
+        cfRay ? `Ray ${cfRay}` : '',
+        retryAfter ? `Retry after ${retryAfter}s` : '',
+      ].filter(Boolean).join(' — ');
+      console.error('[AniList] upstream request rejected', {
+        status: response.status,
+        contentType,
+        cfRay,
+        retryAfter,
+        body: body.slice(0, 160),
+      });
+      throw new AppError(502, 'UPSTREAM_ERROR', `AniList request failed: ${diagnostics}`);
     }
     const json = (await response.json()) as {
       data?: T;
