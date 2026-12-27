@@ -79,6 +79,97 @@ function AddEpisodeForm({ animeId, onAdded }: { animeId: number; onAdded: () => 
   );
 }
 
+function BulkEpisodeTools({ animeId, onAdded }: { animeId: number; onAdded: () => void }) {
+  const [fromEpisode, setFromEpisode] = useState('1');
+  const [toEpisode, setToEpisode] = useState('12');
+  const [seasonNumber, setSeasonNumber] = useState('1');
+  const [busy, setBusy] = useState<'catalogue' | 'range' | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const importCatalogue = async () => {
+    setBusy('catalogue');
+    setMessage(null);
+    setError(null);
+    try {
+      const result = await api.admin.importEpisodeCatalogue(animeId);
+      if (result.total === 0) {
+        setMessage('No episode catalogue was found for this anime. You can create episode placeholders by range below.');
+      } else {
+        const parts = [
+          `${result.imported ?? 0} imported`,
+          `${result.updated ?? 0} titles filled`,
+          `${result.skipped} already existed`,
+        ];
+        setMessage(`Catalogue checked: ${parts.join(' · ')}.${result.truncated ? ' Only the first 250 entries were processed.' : ''}`);
+        onAdded();
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not import the episode catalogue.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const addRange = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy('range');
+    setMessage(null);
+    setError(null);
+    try {
+      const result = await api.admin.bulkCreateEpisodes(animeId, {
+        fromEpisode: Number(fromEpisode),
+        toEpisode: Number(toEpisode),
+        seasonNumber: Number(seasonNumber),
+        episodeType: 'EPISODE',
+      });
+      setMessage(`Created ${result.created ?? 0} episodes; ${result.skipped} duplicates were skipped.`);
+      onAdded();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create the episode range.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <section className="rounded-xl border border-zinc-800/60 bg-zinc-900/40 p-4">
+      <h2 className="text-sm font-bold text-zinc-100">Bulk Episode Import</h2>
+      <p className="mt-1 text-xs text-zinc-500">
+        Import episode numbers and titles from available catalogue metadata, or create a numbered range. This does not add video links.
+      </p>
+      <button
+        type="button"
+        onClick={importCatalogue}
+        disabled={busy !== null}
+        className="mt-3 rounded-lg border border-violet-500/40 bg-violet-500/10 px-3.5 py-2 text-xs font-semibold text-violet-200 hover:bg-violet-500/20 disabled:opacity-60"
+      >
+        {busy === 'catalogue' ? 'Checking catalogue…' : 'Import available catalogue episodes'}
+      </button>
+      <div className="my-4 border-t border-zinc-800/70" />
+      <form onSubmit={addRange} className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+        <div>
+          <label htmlFor="bulk-episode-from" className={labelClass}>From episode</label>
+          <input id="bulk-episode-from" type="number" min={1} max={500} value={fromEpisode} onChange={(e) => setFromEpisode(e.target.value)} className={inputClass + ' w-full'} required />
+        </div>
+        <div>
+          <label htmlFor="bulk-episode-to" className={labelClass}>To episode</label>
+          <input id="bulk-episode-to" type="number" min={1} max={500} value={toEpisode} onChange={(e) => setToEpisode(e.target.value)} className={inputClass + ' w-full'} required />
+        </div>
+        <div>
+          <label htmlFor="bulk-episode-season" className={labelClass}>Season</label>
+          <input id="bulk-episode-season" type="number" min={0} max={100} value={seasonNumber} onChange={(e) => setSeasonNumber(e.target.value)} className={inputClass + ' w-full'} required />
+        </div>
+        <button type="submit" disabled={busy !== null || !fromEpisode || !toEpisode} className="rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">
+          {busy === 'range' ? 'Adding…' : 'Create range'}
+        </button>
+      </form>
+      {message && <p className="mt-3 text-xs text-emerald-300">{message}</p>}
+      {error && <p className="mt-3 text-xs text-rose-300">{error}</p>}
+    </section>
+  );
+}
+
 function SourceRow({ source, onMutate }: { source: EpisodeSourceAdmin; onMutate: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -280,16 +371,18 @@ export default function AdminAnimeManagePage() {
         <div className="min-w-0 flex-1">
           <h1 className="text-lg font-bold tracking-tight text-zinc-100">{anime.title}</h1>
           <p className="mt-1 text-xs text-zinc-500">
-            /anime/{anime.slug} · AniList #{anime.anilistId} · {statusLabel(anime.status)}
+            /anime/{anime.slug} · {anime.metadataSource === 'manual' ? 'Manual metadata' : anime.metadataSource === 'kitsu' ? `Kitsu #${Math.abs(anime.anilistId)}` : `AniList #${anime.anilistId}`} · {statusLabel(anime.status)}
             {anime.releaseYear ? ` · ${anime.releaseYear}` : ''} · {anime.genres.join(', ') || 'no genres'}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Link to={`/anime/${anime.slug}`} className="rounded-lg border border-zinc-700 bg-zinc-900/60 px-3.5 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-violet-500/40">
               View public page ↗
             </Link>
-            <button type="button" onClick={refresh} disabled={refreshing} className="rounded-lg border border-zinc-700 bg-zinc-900/60 px-3.5 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-violet-500/40 disabled:opacity-60">
-              {refreshing ? 'Refreshing…' : 'Refresh metadata'}
-            </button>
+            {anime.metadataSource !== 'manual' && (
+              <button type="button" onClick={refresh} disabled={refreshing} className="rounded-lg border border-zinc-700 bg-zinc-900/60 px-3.5 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-violet-500/40 disabled:opacity-60">
+                {refreshing ? 'Refreshing…' : 'Refresh metadata'}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -299,6 +392,7 @@ export default function AdminAnimeManagePage() {
       )}
 
       <AddEpisodeForm animeId={anime.id} onAdded={state.refetch} />
+      <BulkEpisodeTools animeId={anime.id} onAdded={state.refetch} />
 
       <div>
         <div className="mb-3 flex items-end justify-between gap-3">
