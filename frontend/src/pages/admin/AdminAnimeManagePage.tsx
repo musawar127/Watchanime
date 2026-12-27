@@ -226,7 +226,7 @@ function MegaVidUrlPreview({ animeId, anilistId }: { animeId: number; anilistId:
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const parsedId = Number(idValue);
-  const validId = /^\\d+$/.test(idValue.trim()) && Number.isInteger(parsedId) && parsedId > 0;
+  const validId = /^\d+$/.test(idValue.trim()) && Number.isInteger(parsedId) && parsedId > 0;
   const from = Math.max(1, Math.min(500, Number(fromEpisode) || 1));
   const to = Math.max(from, Math.min(500, Number(toEpisode) || from));
   const urls = Array.from({ length: Math.min(to - from + 1, 100) }, (_, i) => ({
@@ -237,7 +237,7 @@ function MegaVidUrlPreview({ animeId, anilistId }: { animeId: number; anilistId:
 
   const copyAll = async () => {
     try {
-      await navigator.clipboard.writeText(urls.map((item) => `Episode ${item.episode}: ${item.url}`).join('\\n'));
+      await navigator.clipboard.writeText(urls.map((item) => `Episode ${item.episode}: ${item.url}`).join('\n'));
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
