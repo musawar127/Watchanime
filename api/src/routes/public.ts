@@ -1,0 +1,239 @@
+import { Hono } from 'hono';
+import type { Context } from 'hono';
+import type { AppDeps } from '../app';
+import { ANILIST_GENRES, genreBySlug } from '../lib/genres';
+import { AppError, badRequest, notFound } from '../lib/errors';
+import { numberParam } from '../lib/validation';
+
+function ipOf(c: Context): string {
+  return c.req.header('CF-Connecting-IP') ?? 'local';
+}
+
+function episodeSummary(episode: {
+  id: number;
+  episodeNumber: number;
+  seasonNumber: number;
+  episodeType: string;
+  title: string;
+  hasSource: boolean;
+}) {
+  return {
+    id: episode.id,
+    episodeNumber: episode.episodeNumber,
+    seasonNumber: episode.seasonNumber,
+    episodeType: episode.episodeType,
+    title: episode.title,
+    hasSource: episode.hasSource,
+  };
+}
+
+/** Public API — mounted at `/api`. */
+export function publicRoutes(deps: AppDeps): Hono {
+  const pub = new Hono();
+  const { repos, anilist, config, limiters } = deps;
+
+  // General per-IP rate limiting (in-memory, per isolate — see docs/ARCHITECTURE.md §8).
+  pub.use('*', async (c, next) => {
+    const result = limiters.api.check(`api:${ipOf(c)}`);
+    if (!result.allowed) {
+      throw new AppError(
+        429,
+        'RATE_LIMITED',
+        `Too many requests — retry in ${result.retryAfterSeconds}s`,
+      );
+    }
+    await next();
+  });
+
+  pub.get('/health', async (c) => {
+    let dbOk = false;
+    try {
+      await repos.countAnime();
+      dbOk = true;
+    } catch {
+      dbOk = false;
+    }
+    return c.json({ ok: true, db: dbOk });
+  });
+
+  pub.get('/genres', (c) => c.json({ genres: ANILIST_GENRES }));
+
+  // NOTE: static /anime/trending and /anime/popular routes are registered
+  // before the parameterized /anime/:slug route.
+  pub.get('/anime/trending', async (c) => {
+    const perPage = numberParam(c.req.query('perPage'), { min: 1, max: 50, fallback: 24 });
+    return c.json({ anime: await anilist.trending(perPage) });
+  });
+
+  pub.get('/anime/popular', async (c) => {
+    const perPage = numberParam(c.req.query('perPage'), { min: 1, max: 50, fallback: 24 });
+    return c.json({ anime: await anilist.popular(perPage) });
+  });
+
+  pub.get('/episodes/recent', async (c) => {
+    const limit = numberParam(c.req.query('limit'), { min: 1, max: 24, fallback: 12 });
+    return c.json({ episodes: await repos.recentEpisodes(limit) });
+  });
+
+  pub.get('/search', async (c) => {
+    const q = (c.req.query('q') ?? '').trim().slice(0, 100);
+    if (q.length < 2) {
+      throw badRequest('The "q" query parameter requires at least 2 characters');
+    }
+    const page = numberParam(c.req.query('page'), { min: 1, max: 50, fallback: 1 });
+    const { items, hasNextPage } = await anilist.search(q, page);
+    return c.json({ anime: items, page, hasNextPage });
+  });
+
+  pub.get('/genre/:slug', async (c) => {
+    const genre = genreBySlug(c.req.param('slug') ?? '');
+    if (!genre) throw notFound('Unknown genre');
+    const page = numberParam(c.req.query('page'), { min: 1, max: 50, fallback: 1 });
+    const { items, hasNextPage } = await anilist.byGenre(genre, page);
+    return c.json({ genre, anime: items, page, hasNextPage });
+  });
+
+  pub.get('/anime/:slug', async (c) => {
+    const slug = (c.req.param('slug') ?? '').toLowerCase();
+    if (!/^[a-z0-9-]{1,100}$/.test(slug)) throw notFound('Anime not found');
+
+    const record = await repos.findAnimeBySlug(slug);
+    if (record) {
+      // Best-effort AniList enrichment (alternative titles, score, planned episodes).
+      let enrichment: {
+        averageScore: number | null;
+        episodesPlanned: number | null;
+        format: string | null;
+        altTitles: { romaji: string | null; english: string | null; native: string | null };
+      } | null = null;
+      try {
+        const metadata = await anilist.byId(record.anilistId);
+        if (metadata) {
+          enrichment = {
+            averageScore: metadata.averageScore,
+            episodesPlanned: metadata.episodesPlanned,
+            format: metadata.format,
+            altTitles: metadata.altTitles,
+          };
+        }
+      } catch {
+        // enrichment is optional — DB record is served without it
+      }
+      const episodes = await repos.episodesForAnime(record.id);
+      return c.json({
+        imported: true,
+        anime: { ...record, anilist: enrichment },
+        episodes: episodes.map(episodeSummary),
+        episodeCount: episodes.length,
+      });
+    }
+
+    // Anime not in the library yet: best-effort AniList view so discovery links
+    // (whose slugs are generated with the same slugify) still resolve.
+    let match = null;
+    try {
+      match = await anilist.bestTitleMatch(slug.replace(/-/g, ' '));
+    } catch {
+      match = null;
+    }
+    if (match) return c.json({ imported: false, anime: match });
+    throw notFound('Anime not found');
+  });
+
+  pub.get('/episodes/:id', async (c) => {
+    const raw = c.req.param('id') ?? '';
+    if (!/^\d{1,10}$/.test(raw)) throw notFound('Episode not found');
+    const id = Number(raw);
+
+    const episode = await repos.findEpisodeById(id);
+    if (!episode) throw notFound('Episode not found');
+    const anime = await repos.findAnimeById(episode.animeId);
+    if (!anime) throw notFound('Episode not found');
+
+    const [sources, neighbors, episodes] = await Promise.all([
+      repos.sourcesForEpisode(episode.id, true),
+      repos.episodeNeighbors(anime.id, episode.seasonNumber, episode.episodeType, episode.episodeNumber),
+      repos.episodesForAnime(anime.id),
+    ]);
+
+    return c.json({
+      episode,
+      anime: {
+        id: anime.id,
+        slug: anime.slug,
+        title: anime.title,
+        poster: anime.poster,
+        banner: anime.banner,
+        description: anime.description,
+        genres: anime.genres,
+        releaseYear: anime.releaseYear,
+        status: anime.status,
+      },
+      sources: sources.map((source) => ({
+        id: source.id,
+        providerName: source.providerName,
+        embedUrl: source.embedUrl,
+      })),
+      allowedEmbedHosts: config.embedAllowedHosts,
+      prevId: neighbors.prevId,
+      nextId: neighbors.nextId,
+      episodes: episodes.map(episodeSummary),
+    });
+  });
+
+  return pub;
+}
+
+function xmlEscape(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function isoDate(sqliteDate: string): string {
+  return sqliteDate.slice(0, 10);
+}
+
+/** Dynamic sitemap from D1 (imported anime + episodes). Mounted at `/sitemap.xml`. */
+export function sitemapHandler(deps: AppDeps) {
+  return async (c: Context) => {
+    const base = deps.config.siteBaseUrl.trim().replace(/\/+$/, '');
+    if (!base) {
+      throw notFound('Sitemap is not configured — set SITE_BASE_URL on the worker');
+    }
+    const entries = await deps.repos.sitemapEntries();
+    const parts: string[] = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      `  <url><loc>${xmlEscape(base)}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`,
+    ];
+    for (const anime of entries.animes) {
+      parts.push(
+        `  <url><loc>${xmlEscape(`${base}/anime/${anime.slug}`)}</loc><lastmod>${isoDate(anime.updatedAt)}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>`,
+      );
+    }
+    for (const episode of entries.episodes) {
+      parts.push(
+        `  <url><loc>${xmlEscape(`${base}/watch/${episode.id}`)}</loc><lastmod>${isoDate(episode.createdAt)}</lastmod><changefreq>hourly</changefreq><priority>0.6</priority></url>`,
+      );
+    }
+    parts.push('</urlset>');
+    return c.body(parts.join('\n'), 200, { 'content-type': 'application/xml; charset=utf-8' });
+  };
+}
+
+/** robots.txt with the real site base URL. Mounted at `/robots.txt`. */
+export function robotsHandler(deps: AppDeps) {
+  return (c: Context) => {
+    const base = deps.config.siteBaseUrl.trim().replace(/\/+$/, '');
+    if (!base) {
+      throw notFound('robots.txt is not configured — set SITE_BASE_URL on the worker');
+    }
+    return c.text(
+      `User-agent: *\nAllow: /\nDisallow: /admin\n\nSitemap: ${base}/sitemap.xml\n`,
+    );
+  };
+}
