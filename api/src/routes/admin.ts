@@ -297,23 +297,27 @@ export function adminRoutes(deps: AppDeps): Hono {
     let skipped = 0;
 
     for (let number = body.fromEpisode; number <= body.toEpisode; number += 1) {
-      let episode = episodes.find((item) =>
+      const existingEpisode = episodes.find((item) =>
         item.seasonNumber === body.seasonNumber &&
         item.episodeNumber === number &&
         item.episodeType === 'EPISODE',
       );
-      if (!episode) {
-        episode = await repos.insertEpisode({
+      let episodeId: number;
+      if (existingEpisode) {
+        episodeId = existingEpisode.id;
+      } else {
+        const createdEpisode = await repos.insertEpisode({
           animeId: anime.id,
           episodeNumber: number,
           seasonNumber: body.seasonNumber,
           episodeType: 'EPISODE',
           title: '',
         });
+        episodeId = createdEpisode.id;
         episodesCreated += 1;
       }
 
-      const duplicate = await repos.findSourceDuplicate(episode.id, 'MegaVid');
+      const duplicate = await repos.findSourceDuplicate(episodeId, 'MegaVid');
       if (duplicate) {
         skipped += 1;
         continue;
@@ -323,7 +327,7 @@ export function adminRoutes(deps: AppDeps): Hono {
       if (!validation.valid) {
         throw new AppError(400, 'INVALID_EMBED_URL', validation.reason ?? 'MegaVid embed URL rejected');
       }
-      await repos.insertEpisodeSource(episode.id, 'MegaVid', validation.normalizedUrl ?? embedUrl);
+      await repos.insertEpisodeSource(episodeId, 'MegaVid', validation.normalizedUrl ?? embedUrl);
       sourcesCreated += 1;
     }
 
