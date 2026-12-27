@@ -26,9 +26,9 @@ export class ResilientAnimeService implements AniListService {
     catch { return this.fallback.search(q, page, perPage); }
   }
 
-  // Kitsu discovery results are not used for AniList-ID based database enrichment.
-  byGenre(genre: string, page = 1, perPage = 24) {
-    return this.primary.byGenre(genre, page, perPage);
+  async byGenre(genre: string, page = 1, perPage = 24): Promise<{ items: AniListAnime[]; hasNextPage: boolean }> {
+    try { return await this.primary.byGenre(genre, page, perPage); }
+    catch { return this.fallback.byGenre(genre, page, perPage); }
   }
 
   byId(anilistId: number) {
