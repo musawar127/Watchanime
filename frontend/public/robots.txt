@@ -7,4 +7,4 @@ User-agent: *
 Allow: /
 Disallow: /admin
 
-Sitemap: https://YOUR-DOMAIN/sitemap.xml
+Sitemap: https://watchanime-2jk.pages.dev/sitemap.xml
