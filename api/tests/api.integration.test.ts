@@ -179,11 +179,74 @@ describe('import flow', () => {
     expect(publicBody.anime.anilist).toBeNull();
     expect(publicBody.episodes.map((episode) => episode.episodeNumber)).toEqual([1, 2, 3]);
 
+    const publicSearch = await app.request('/api/search?q=manual%20test');
+    expect(publicSearch.status).toBe(200);
+    const searchBody = (await publicSearch.json()) as { anime: Array<{ slug: string; anilistId: number }> };
+    expect(searchBody.anime.some((item) => item.slug === 'manual-test-anime' && item.anilistId < 0)).toBe(true);
+
     const refresh = await app.request(`/api/admin/anime/${body.anime.id}/refresh`, {
       method: 'POST',
       headers: authHeaders(token),
     });
     expect(refresh.status).toBe(400);
+  });
+
+  it('imports catalogue episode titles and safely skips duplicates', async () => {
+    const catalogueService = stubAniListService();
+    catalogueService.episodeCatalog = async () => [
+      {
+        externalId: 'catalogue-1',
+        episodeNumber: 1,
+        seasonNumber: 1,
+        title: 'The First Step',
+        airDate: '2026-01-01',
+        length: 24,
+        thumbnail: null,
+      },
+      {
+        externalId: 'catalogue-2',
+        episodeNumber: 2,
+        seasonNumber: 1,
+        title: 'A New Journey',
+        airDate: '2026-01-08',
+        length: 24,
+        thumbnail: null,
+      },
+    ];
+    const { app: catalogueApp } = createTestApp({ anilist: catalogueService });
+    const catalogueToken = await setupAdmin(catalogueApp);
+    const catalogueAnimeId = await importFixtureAnime(catalogueApp, catalogueToken);
+    await addEpisode(catalogueApp, catalogueToken, catalogueAnimeId, {
+      episodeNumber: 1,
+      seasonNumber: 1,
+      episodeType: 'EPISODE',
+    });
+
+    const first = await catalogueApp.request(
+      `/api/admin/anime/${catalogueAnimeId}/episodes/import-catalogue`,
+      { method: 'POST', headers: authHeaders(catalogueToken) },
+    );
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ total: 2, imported: 1, updated: 1, skipped: 0 });
+
+    const second = await catalogueApp.request(
+      `/api/admin/anime/${catalogueAnimeId}/episodes/import-catalogue`,
+      { method: 'POST', headers: authHeaders(catalogueToken) },
+    );
+    expect(second.status).toBe(200);
+    expect(await second.json()).toMatchObject({ imported: 0, updated: 0, skipped: 2 });
+
+    const details = await catalogueApp.request(
+      `/api/admin/anime/${catalogueAnimeId}`,
+      { headers: { authorization: `Bearer ${catalogueToken}` } },
+    );
+    const detailsBody = (await details.json()) as {
+      episodes: Array<{ episodeNumber: number; title: string }>;
+    };
+    expect(detailsBody.episodes.map((episode) => episode.title)).toEqual([
+      'The First Step',
+      'A New Journey',
+    ]);
   });
 
   it('bulk creates an episode range and skips existing episodes', async () => {
