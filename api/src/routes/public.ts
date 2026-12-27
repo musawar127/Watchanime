@@ -91,7 +91,16 @@ export function publicRoutes(deps: AppDeps): Hono {
       throw badRequest('The "q" query parameter requires at least 2 characters');
     }
     const page = numberParam(c.req.query('page'), { min: 1, max: 50, fallback: 1 });
-    const { items, hasNextPage } = await anilist.search(q, page);
+    let items: AniListAnime[] = [];
+    let hasNextPage = false;
+    try {
+      const result = await anilist.search(q, page);
+      items = result.items;
+      hasNextPage = result.hasNextPage;
+    } catch {
+      // Keep manually curated library search available if both metadata
+      // providers are temporarily unavailable.
+    }
 
     // Manually created library titles are not present in AniList/Kitsu, so
     // include them in the first result page to keep them publicly discoverable.
@@ -116,10 +125,11 @@ export function publicRoutes(deps: AppDeps): Hono {
           format: null,
           popularity: null,
         }));
+      const combined = [...manual, ...items].slice(0, 50);
       return c.json({
-        anime: [...items, ...manual].slice(0, 50),
+        anime: combined,
         page,
-        hasNextPage: hasNextPage || library.total > manual.length,
+        hasNextPage: hasNextPage || manual.length + items.length > combined.length || library.items.length === 100,
       });
     }
 
