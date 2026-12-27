@@ -193,7 +193,12 @@ export class GraphqlAniListService implements AniListService {
     const send = async (): Promise<Response> =>
       this.fetchImpl(ANILIST_ENDPOINT, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json',
+          // AniList's edge rejects some requests without an identifying User-Agent.
+          'user-agent': 'Watchanime/1.0 (https://watchanime-2jk.pages.dev; anime metadata)',
+        },
         body: JSON.stringify({ query, variables }),
       });
 
