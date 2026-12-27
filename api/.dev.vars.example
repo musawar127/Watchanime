@@ -1,0 +1,11 @@
+# Copy to api/.dev.vars (git-ignored) for local development with `wrangler dev`.
+# NEVER commit real values.
+
+ADMIN_JWT_SECRET=change-me-to-a-long-random-string
+ADMIN_SETUP_KEY=change-me-setup-key
+
+# Optional local overrides:
+# EMBED_ALLOWED_HOSTS=youtube.com,youtube-nocookie.com,player.vimeo.com,www.dailymotion.com,geo.dailymotion.com,localhost
+# SITE_BASE_URL=http://localhost:5173
+# CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+# ADMIN_PBKDF2_ITERATIONS=100000

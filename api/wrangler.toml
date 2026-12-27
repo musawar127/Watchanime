@@ -1,0 +1,28 @@
+name = "watchanime-api"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+workers_dev = true
+
+# Plain (non-secret) variables. Secrets (ADMIN_JWT_SECRET, ADMIN_SETUP_KEY) must be
+# set with `npx wrangler secret put <NAME>` — see docs/ENVIRONMENT.md.
+
+[vars]
+EMBED_ALLOWED_HOSTS = "youtube.com,youtube-nocookie.com,player.vimeo.com,www.dailymotion.com,geo.dailymotion.com"
+SITE_BASE_URL = ""
+CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+
+# D1 database binding — create it with `npx wrangler d1 create watchanime`
+# and paste the printed database_id below, then apply migrations:
+# `npx wrangler d1 migrations apply watchanime --remote`
+[[d1_databases]]
+binding = "DB"
+database_name = "watchanime"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+# Scheduled task structure (Phase 1): the handler is a documented no-op that
+# iterates an empty connector registry. See api/src/sync/connector.ts.
+[triggers]
+crons = ["0 */6 * * *"]
+
+[observability]
+enabled = true

@@ -1,0 +1,29 @@
+{
+  "name": "@watchanime/api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Watchanime API — Cloudflare Worker (Hono) with D1, AniList integration and Cron Triggers.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "db:migrate:local": "wrangler d1 migrations apply watchanime --local",
+    "db:migrate:remote": "wrangler d1 migrations apply watchanime --remote"
+  },
+  "dependencies": {
+    "hono": "^4.6.14",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20241224.0",
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/node": "^22.10.2",
+    "better-sqlite3": "^11.7.0",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8",
+    "wrangler": "^3.99.0"
+  }
+}
