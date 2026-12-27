@@ -132,8 +132,8 @@ function normalizeStatus(raw: string | null | undefined): AnimeStatus {
 export function stripHtml(input: string | null | undefined): string {
   if (!input) return '';
   let text = input
-    .replace(/<br\\s*\\/?>/gi, '\\n')
-    .replace(/<\\/p>/gi, '\\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n')
     .replace(/<[^>]+>/g, '');
   text = text
     .replace(/&quot;/g, '"')
@@ -144,7 +144,7 @@ export function stripHtml(input: string | null | undefined): string {
     .replace(/&hellip;/g, '…')
     .replace(/&mdash;/g, '—')
     .replace(/&amp;/g, '&');
-  return text.replace(/\\n{3,}/g, '\\n\\n').trim().slice(0, 2000);
+  return text.replace(/\n{3,}/g, '\n\n').trim().slice(0, 2000);
 }
 
 /** Maps a raw AniList Media object to our model (pure — unit tested). */
@@ -188,10 +188,10 @@ function safeUpstreamErrorBody(body: string, contentType: string): string {
       // Fall through to a short, sanitized text preview.
     }
   }
-  return body.replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')
-    .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')
+  return body.replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 300);
 }
