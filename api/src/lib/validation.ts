@@ -13,6 +13,10 @@ export const setupSchema = loginSchema.extend({
   setupKey: z.string().min(1, 'Setup key is required').max(256),
 });
 
+export const linkAniListSchema = z.object({
+  anilistId: z.number({ invalid_type_error: 'AniList ID must be a number' }).int().positive().max(10_000_000),
+});
+
 export const importSchema = z.object({
   anilistId: z
     .number({ invalid_type_error: 'Anime provider ID must be a number' })
