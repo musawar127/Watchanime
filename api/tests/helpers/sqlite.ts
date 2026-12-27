@@ -14,6 +14,11 @@ export function createTestDb(): Db {
     'utf8',
   );
   database.exec(migration);
+  const metadataSourceMigration = readFileSync(
+    new URL('../../migrations/0002_metadata_source.sql', import.meta.url),
+    'utf8',
+  );
+  database.exec(metadataSourceMigration);
   database.pragma('foreign_keys = ON');
 
   return {
