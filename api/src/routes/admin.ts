@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { AppDeps } from '../app';
+import type { AniListAnime } from '../services/anilist';
 import { AppError, badRequest, conflict, forbidden, isUniqueViolation, notFound, unauthorized } from '../lib/errors';
 import { validateEmbedUrl } from '../lib/embed-url';
 import { hashPassword, verifyPassword } from '../lib/password';
@@ -36,7 +37,7 @@ export function adminRoutes(deps: AppDeps): Hono {
 
   async function loadEpisodeCatalogue(anime: Awaited<ReturnType<typeof repos.findAnimeById>>) {
     if (!anime) return { items: [], provider: 'none' };
-    let metadata = null;
+    let metadata: AniListAnime | null = null;
     try {
       metadata = anime.metadataSource === 'manual'
         ? await anilist.bestTitleMatch(anime.title)
@@ -169,7 +170,7 @@ export function adminRoutes(deps: AppDeps): Hono {
 
   authed.post('/manual-anime', async (c) => {
     const body = await parseBody(c, manualAnimeSchema);
-    const slug = slugify(body.title);
+    const slug = slugify(body.title, `manual-${Date.now()}`);
     if (await repos.findAnimeBySlug(slug)) {
       throw conflict('An anime with this title or URL slug already exists');
     }
