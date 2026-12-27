@@ -157,6 +157,8 @@ export function adminRoutes(deps: AppDeps): Hono {
     if (anime.releaseYear && metadata.releaseYear && anime.releaseYear !== metadata.releaseYear) {
       throw badRequest('AniList release year does not match this anime. Check the ID before linking.');
     }
+    const existingNative = await repos.findAnimeByAnilistId(anilistId);
+    if (existingNative && existingNative.id !== anime.id) throw conflict('This AniList anime already exists as a separate library entry. Manage that entry instead of creating a duplicate link.');
     const existingLink = await repos.findAnimeByAniListLinkId(anilistId);
     if (existingLink && existingLink.id !== anime.id) throw conflict('This AniList ID is already linked to another anime in your library.');
     const updated = await repos.linkAnimeToAniList(anime.id, anilistId);
