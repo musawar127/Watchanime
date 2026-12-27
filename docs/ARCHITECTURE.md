@@ -1,34 +1,144 @@
 # Architecture
 
-## Automatic catalogue sync
+## Overview
 
-The Worker Cron Trigger runs every six hours. It requests trending and popular
-anime from the resilient AniList/Kitsu metadata service, de-duplicates by
-external ID, and imports up to 30 catalogue records per run. Existing anime
-records are preserved. It imports episode numbers and titles where the metadata
-provider exposes an episode catalogue, without replacing existing episode
-records or sources. Per-anime failures are logged and do not stop the batch.
+```
+                     ┌──────────────────────────── Cloudflare ────────────────────────────┐
+                     │                                                                      │
+  Browser ──────────►  Cloudflare Pages (SPA)                                                 │
+   │  React 18 + Vite + TS + Tailwind    │                                                    │
+   │  /anime/:slug /watch/:id /search …  │  _redirects proxy (/api/*, /sitemap.xml)         │
+   ▼                                     ▼                                                    │
+  Client-side SEO (title/canonical/OG/JSON-LD)                Cloudflare Worker (Hono)    │
+                                                              │  /api public routes        │
+                                                              │  /api/admin routes (JWT)    │
+                                                              │  /sitemap.xml, /robots.txt  │
+                                                              │  scheduled()  ← Cron        │
+                                                              ▼                            │
+                                                        Cloudflare D1 (SQLite)            │
+                                                        anime / episodes /               │
+                                                        episode_sources / admin_users     │
+                                                              │                            │
+                                                              └──► AniList GraphQL API      │
+                                                                   (metadata only — cached)
+```
 
-AniList is the primary metadata source; Kitsu is the fallback and episode
-catalogue lookup source. AniList may return HTTP 403 from a particular network
-location; discovery then falls back to Kitsu. Neither provider supplies video
-streams.
+## Components
 
-## Video embed providers
+### 1. Frontend (`frontend/`) — Cloudflare Pages
 
-Episodes can have multiple external embed sources. The same HTTPS host
-allowlist and uniqueness checks apply to manual and automated sources.
-The EpisodeSourceConnector registry is empty until a provider's documented API
-or explicit embedding authorization is available and its integration is
-tested. The MegaVid URL helper is an admin-assisted bulk helper, not proof that
-every anime or episode exists on that provider. The system must not guess
-hidden stream URLs, bypass DRM/paywalls, remove third-party ads, or proxy/rehost
-protected media.
+- React 18 + Vite + TypeScript SPA with Tailwind CSS.
+- Routing with React Router: `/`, `/anime/:slug`, `/watch/:episodeId`, `/search`, `/genre/:genreSlug`, `/admin/*`.
+- All API access goes through a single typed client (`src/api/client.ts`) with a shared error type; the admin token is kept in `sessionStorage` and sent as an `Authorization: Bearer` header.
+- SEO is applied client-side via `useSeo` (document title, meta description, canonical URL, Open Graph) and `useJsonLd` (schema.org `TVSeries` / `TVEpisode`), because Phase 1 is a client-rendered SPA. Known limitation (documented honestly): crawlers that don't execute JS only see the shell; prerendering is on the Phase 2 roadmap.
+- `public/_redirects`: same-origin proxying of `/api/*` and `/sitemap.xml` to the API worker + SPA fallback to `index.html`.
 
-## Operational notes
+### 2. API Worker (`api/`) — Cloudflare Workers
 
-- Cron schedule: every six hours.
-- Sync results and per-item errors are written to Worker logs/Observability.
-- Existing anime metadata is not overwritten.
-- Duplicate anime and episode records are avoided through external IDs and D1
-  unique constraints.
+Hono application, dependency-injected for testability:
+
+```
+createApp({ db, anilist, config })  →  Hono app
+index.ts (worker entry) maps env (D1 binding, secrets) → deps
+```
+
+- `src/app.ts` — app factory, CORS (allowlisted origins), global error handler, header hardening.
+- `src/routes/public.ts` — discovery endpoints, anime/episode detail, genres, sitemap.
+- `src/routes/admin.ts` — setup, login, stats, import, episodes, sources.
+- `src/services/anilist.ts` — AniList GraphQL client with TTL cache + upstream rate limiting + 429 backoff.
+- `src/db/` — `Db` port (first/all/run), D1 adapter, and repositories containing all SQL.
+- `src/lib/` — slugify, embed allowlist, JWT, PBKDF2 passwords, zod schemas, rate limiter, errors.
+- `src/sync/connector.ts` — cron entry point + source connector interface (see below).
+
+### 3. Database (Cloudflare D1)
+
+Four tables; see `api/migrations/0001_init.sql` for the authoritative schema.
+
+| Table | Identity | Notes |
+| --- | --- | --- |
+| `anime` | `anilist_id UNIQUE`, `slug UNIQUE` | AniList ID is the external identity; slug is the URL identity. |
+| `episodes` | `UNIQUE(anime_id, season_number, episode_number, episode_type)` | Episode identity; prevents duplicate pages. |
+| `episode_sources` | `UNIQUE(episode_id, provider_name)` | Many sources per episode; `is_active` flag powers deactivation. |
+| `admin_users` | `email UNIQUE` | `password_hash` (PBKDF2) + `role`; created only via the setup flow. |
+
+Necessary additions to the requested minimum columns: `password_hash` (authentication), `created_at`/`updated_at` (auditing), and `is_active` on sources (soft deactivation). All writes use prepared statements with bound parameters — no string interpolation of user input into SQL, ever.
+
+### 4. AniList integration
+
+- GraphQL endpoint: `https://graphql.anilist.co` (official, documented API).
+- Queries: trending, popular, search, by-genre, by-id, best-title-match (used by the slug fallback for not-yet-imported anime).
+- Caching: TTL cache (search/trending/popular 5–10 min, details 60 min). The runtime uses the Workers Cache API (`caches.default`) when available, with an in-memory fallback for tests/local dev.
+- Upstream protection: an internal fixed-window limiter (~25 req/min) plus one retry with backoff on HTTP 429/5xx.
+- **AniList is never a video source** — only metadata (titles, descriptions, posters, banners, genres, status, scores).
+
+### 5. Admin authentication
+
+- First-run: `POST /api/admin/setup` with `ADMIN_SETUP_KEY` — succeeds only while zero admins exist. This key is a Worker **secret**, never in frontend code.
+- Login: `POST /api/admin/login` (rate-limited 5 attempts/min/IP) → JWT (HS256, Web Crypto) with 24 h expiry, sent as `Authorization: Bearer …` and verified by middleware on every `/api/admin/*` route (except setup/login).
+- Passwords: PBKDF2-SHA256 (100k iterations default, tunable via env) with random 16-byte salt and constant-time verification.
+- Sessions live in the browser's `sessionStorage`; XSS surface is minimized by React's default escaping (no `dangerouslySetInnerHTML` anywhere).
+
+### 6. External player architecture (compliance model)
+
+- Episodes have **sources**; a source is `{ provider_name, embed_url, is_active }`.
+- `embed_url` is accepted **only** if:
+  - it parses as an absolute URL,
+  - scheme is `https://` (plain `http://` is allowed only for `localhost` during development),
+  - it carries no credentials and no custom port,
+  - its host matches the strict allowlist (exact match or subdomain), sourced from the `EMBED_ALLOWED_HOSTS` env var. Defaults are official, documented embed hosts only: `youtube.com`, `youtube-nocookie.com`, `player.vimeo.com`, `www.dailymotion.com`, `geo.dailymotion.com`.
+- The frontend independently re-validates the host before rendering an iframe and only ever renders `<iframe src="{validated url}">` — arbitrary HTML fragments are never accepted or rendered.
+- Players are rendered responsive 16:9 (`aspect-video`), with `allowfullscreen`, `allow="fullscreen; autoplay; encrypted-media; picture-in-picture"` and `referrerpolicy="strict-origin-when-cross-origin"`.
+- Source switching is pure client state (React `key` change) — no full page reload.
+
+### 7. Scheduled sync (Phase 1 = structure only)
+
+`api/src/sync/connector.ts` defines the contract:
+
+```ts
+export interface EpisodeSourceCandidate {
+  anilistId: number;
+  seasonNumber: number;
+  episodeNumber: number;
+  episodeType: EpisodeType;
+  title?: string;
+  providerName: string;
+  embedUrl: string;          // must pass the same allowlist as manual entry
+}
+
+export interface EpisodeSourceConnector {
+  readonly id: string;             // unique connector id, e.g. "authorized-provider-x"
+  readonly displayName: string;
+  readonly enabled: boolean;       // only after authorization + testing
+  fetchEpisodeSources(ctx: SyncContext, anilistId: number): Promise<EpisodeSourceCandidate[]>;
+}
+```
+
+The six-hour Cron Trigger imports up to 30 trending/popular anime records and
+available episode names/numbers from the resilient AniList/Kitsu metadata
+service. Existing records are preserved and duplicates are skipped. Per-item
+errors are logged without stopping the remaining batch.
+
+The video-source connector registry remains empty until a provider's documented
+API or explicit embedding authorization is available and tested. Metadata
+providers do not supply video streams. Never guess hidden stream URLs, bypass
+DRM/paywalls, remove third-party ads, or proxy/rehost protected media.
+
+### 8. Rate limiting
+
+- General public API: 120 requests/min/IP.
+- Admin login: 5 attempts/min/IP.
+- AniList upstream: ~25 requests/min (per worker instance) + cache TTLs.
+
+In-memory fixed-window counters are per worker isolate. This is a pragmatic Phase 1 trade-off (documented here, not hidden); the durable upgrade path is Cloudflare KV/Durable Objects per-key counters.
+
+### 9. Security checklist
+
+- Prepared SQL statements only (`db.ts` port → D1 `.prepare().bind()`).
+- zod validation on every request body/query; body size capped.
+- Admin routes behind JWT middleware; setup route behind a secret key and a "no admin exists" precondition.
+- Secrets (`ADMIN_JWT_SECRET`, `ADMIN_SETUP_KEY`) are Worker secrets — never Vite `VITE_` vars, never in the bundle.
+- Iframe hosts validated server-side at write time and again client-side at render time.
+- React escapes all rendered strings; JSON-LD is injected via `textContent`, not `innerHTML`.
+- `X-Content-Type-Options: nosniff` on API responses; login/setup responses never echo the stored hash.
+- Rate limiting on public and login routes.
+- Admin pages marked `noindex` to keep them out of the sitemap/SEO surface.
