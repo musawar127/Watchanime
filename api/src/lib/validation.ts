@@ -26,7 +26,14 @@ const optionalHttpsUrl = z
   .string()
   .trim()
   .max(2048)
-  .refine((value) => !value || /^https:\/\//i.test(value), 'Image URL must use HTTPS')
+  .refine((value) => {
+    if (!value) return true;
+    try {
+      return new URL(value).protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }, 'Image URL must be a valid HTTPS URL')
   .default('');
 
 export const manualAnimeSchema = z.object({
