@@ -306,6 +306,14 @@ export function createRepositories(db: Db) {
     return created;
   }
 
+  async function updateEpisodeTitleIfEmpty(id: number, title: string): Promise<boolean> {
+    const result = await db.run(
+      "UPDATE episodes SET title = ? WHERE id = ? AND TRIM(title) = ''",
+      [title, id],
+    );
+    return result.changes > 0;
+  }
+
   async function deleteEpisode(id: number): Promise<boolean> {
     const result = await db.run('DELETE FROM episodes WHERE id = ?', [id]);
     return result.changes > 0;
@@ -510,6 +518,7 @@ export function createRepositories(db: Db) {
     findEpisodeById,
     findEpisodeDuplicate,
     insertEpisode,
+    updateEpisodeTitleIfEmpty,
     deleteEpisode,
     episodesForAnime,
     episodesForAnimeAdmin,
