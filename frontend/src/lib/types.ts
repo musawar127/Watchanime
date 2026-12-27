@@ -6,6 +6,7 @@ export type EpisodeType = 'EPISODE' | 'OVA' | 'SPECIAL' | 'MOVIE';
 export interface AnimeRecord {
   id: number;
   anilistId: number;
+  anilistLinkedId: number | null;
   metadataSource: 'anilist' | 'kitsu' | 'manual';
   slug: string;
   title: string;
