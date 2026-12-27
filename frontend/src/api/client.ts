@@ -177,6 +177,12 @@ export const api = {
         method: 'DELETE',
         headers: adminHeaders(),
       }),
+    addMegaVidSources: (animeId: number, payload: { anilistId: number; fromEpisode: number; toEpisode: number; seasonNumber: number }) =>
+      request<{ episodesCreated: number; sourcesCreated: number; skipped: number; total: number }>(`/api/admin/anime/${animeId}/megavid-sources/bulk`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        headers: adminHeaders(),
+      }),
     addSource: (episodeId: number, providerName: string, embedUrl: string) =>
       request<{ source: EpisodeSourceAdmin }>(`/api/admin/episodes/${episodeId}/sources`, {
         method: 'POST',

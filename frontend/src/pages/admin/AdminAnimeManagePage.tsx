@@ -215,19 +215,25 @@ function LinkAniListForm({ animeId, currentLinkedId, onLinked }: { animeId: numb
   );
 }
 
-function MegaVidUrlPreview({ anilistId }: { anilistId: number | null }) {
+function MegaVidUrlPreview({ animeId, anilistId }: { animeId: number; anilistId: number | null }) {
+  const [idValue, setIdValue] = useState(anilistId?.toString() ?? '');
   const [fromEpisode, setFromEpisode] = useState('1');
   const [toEpisode, setToEpisode] = useState('12');
+  const [seasonNumber, setSeasonNumber] = useState('1');
   const [selectedEpisode, setSelectedEpisode] = useState(1);
   const [copied, setCopied] = useState(false);
-  const validId = anilistId !== null && Number.isInteger(anilistId) && anilistId > 0;
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const parsedId = Number(idValue);
+  const validId = /^\d+$/.test(idValue.trim()) && Number.isInteger(parsedId) && parsedId > 0;
   const from = Math.max(1, Math.min(500, Number(fromEpisode) || 1));
   const to = Math.max(from, Math.min(500, Number(toEpisode) || from));
   const urls = Array.from({ length: Math.min(to - from + 1, 100) }, (_, i) => ({
     episode: from + i,
-    url: `https://megavid.buzz/ani/${anilistId ?? ''}/${from + i}/sub`,
+    url: `https://megavid.buzz/ani/${validId ? parsedId : ''}/${from + i}/sub`,
   }));
-  const previewUrl = `https://megavid.buzz/ani/${anilistId ?? ''}/${selectedEpisode}/sub`;
+  const previewUrl = `https://megavid.buzz/ani/${validId ? parsedId : ''}/${selectedEpisode}/sub`;
 
   const copyAll = async () => {
     try {
@@ -239,34 +245,64 @@ function MegaVidUrlPreview({ anilistId }: { anilistId: number | null }) {
     }
   };
 
+  const addAll = async () => {
+    setBusy(true);
+    setMessage(null);
+    setError(null);
+    try {
+      const result = await api.admin.addMegaVidSources(animeId, {
+        anilistId: parsedId,
+        fromEpisode: from,
+        toEpisode: to,
+        seasonNumber: Number(seasonNumber) || 1,
+      });
+      setMessage(`Done: ${result.sourcesCreated} MegaVid players added, ${result.episodesCreated} episode placeholders created, ${result.skipped} existing sources skipped.`);
+      window.location.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not add MegaVid sources.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <section className="rounded-xl border border-amber-500/20 bg-amber-500/[0.04] p-4">
-      <h2 className="text-sm font-bold text-zinc-100">MegaVid URL Generator · Preview only</h2>
+      <h2 className="text-sm font-bold text-zinc-100">MegaVid · Bulk episode embed</h2>
       <p className="mt-1 text-xs text-zinc-400">
-        Builds the episode URL pattern from the AniList ID. It does not discover or verify episodes, save sources, or activate playback.
-        Use only if you have permission from the provider to embed its content.
+        Add the authorized MegaVid iframe URL to each episode in one step. Missing episode placeholders are created automatically. This uses the URL pattern you supplied; it cannot confirm that every episode exists at the provider.
       </p>
-      {!validId ? (
-        <p className="mt-3 text-xs text-amber-300">Link a verified AniList ID above to enable this preview. This does not create or authorize a video source.</p>
-      ) : (
+      <div className="mt-3 grid grid-cols-2 gap-3 sm:max-w-xl">
+        <div className="col-span-2 sm:col-span-1">
+          <label htmlFor="megavid-anilist-id" className={labelClass}>AniList ID for MegaVid</label>
+          <input id="megavid-anilist-id" type="number" min={1} max={10000000} value={idValue} onChange={(e) => setIdValue(e.target.value)} className={inputClass + ' w-full'} placeholder="151807" />
+        </div>
+        <div>
+          <label htmlFor="megavid-season" className={labelClass}>Season number</label>
+          <input id="megavid-season" type="number" min={0} max={100} value={seasonNumber} onChange={(e) => setSeasonNumber(e.target.value)} className={inputClass + ' w-full'} />
+        </div>
+        <div>
+          <label htmlFor="megavid-from" className={labelClass}>From episode</label>
+          <input id="megavid-from" type="number" min={1} max={500} value={fromEpisode} onChange={(e) => setFromEpisode(e.target.value)} className={inputClass + ' w-full'} />
+        </div>
+        <div>
+          <label htmlFor="megavid-to" className={labelClass}>To episode</label>
+          <input id="megavid-to" type="number" min={1} max={500} value={toEpisode} onChange={(e) => setToEpisode(e.target.value)} className={inputClass + ' w-full'} />
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button type="button" onClick={copyAll} disabled={!validId} className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 disabled:opacity-50">
+          {copied ? 'Copied' : 'Copy generated URLs'}
+        </button>
+        <button type="button" onClick={addAll} disabled={!validId || busy || to < from || to - from > 99} className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-zinc-950 disabled:opacity-50">
+          {busy ? 'Adding players…' : 'Add players to episodes'}
+        </button>
+        <span className="text-[11px] text-zinc-500">{urls.length} URL(s) · max 100 per batch</span>
+      </div>
+      {message && <p className="mt-3 text-xs text-emerald-300">{message}</p>}
+      {error && <p className="mt-3 text-xs text-rose-300">{error}</p>}
+      {validId && (
         <>
-          <div className="mt-3 grid grid-cols-2 gap-3 sm:max-w-sm">
-            <div>
-              <label htmlFor="megavid-from" className={labelClass}>From episode</label>
-              <input id="megavid-from" type="number" min={1} max={500} value={fromEpisode} onChange={(e) => setFromEpisode(e.target.value)} className={inputClass + ' w-full'} />
-            </div>
-            <div>
-              <label htmlFor="megavid-to" className={labelClass}>To episode</label>
-              <input id="megavid-to" type="number" min={1} max={500} value={toEpisode} onChange={(e) => setToEpisode(e.target.value)} className={inputClass + ' w-full'} />
-            </div>
-          </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button type="button" onClick={copyAll} className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200">
-              {copied ? 'Copied' : 'Copy generated URLs'}
-            </button>
-            <span className="text-[11px] text-zinc-500">{urls.length} URL pattern(s) generated · max 100 per batch</span>
-          </div>
-          <div className="mt-3 max-h-40 space-y-1 overflow-auto rounded-lg border border-zinc-800 bg-zinc-950/70 p-2">
+          <div className="mt-3 max-h-32 space-y-1 overflow-auto rounded-lg border border-zinc-800 bg-zinc-950/70 p-2">
             {urls.map((item) => (
               <button key={item.episode} type="button" onClick={() => setSelectedEpisode(item.episode)} className={`block w-full truncate rounded px-2 py-1 text-left text-[11px] ${selectedEpisode === item.episode ? 'bg-violet-500/15 text-violet-200' : 'text-zinc-400 hover:bg-zinc-900'}`}>
                 Episode {item.episode} · {item.url}
@@ -274,17 +310,15 @@ function MegaVidUrlPreview({ anilistId }: { anilistId: number | null }) {
             ))}
           </div>
           <div className="mt-3 flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-zinc-300">Test episode {selectedEpisode}</p>
+            <p className="text-xs font-semibold text-zinc-300">Preview episode {selectedEpisode}</p>
             <a href={previewUrl} target="_blank" rel="noreferrer" className="text-[11px] text-violet-300 underline">Open provider page</a>
           </div>
           <div className="mt-2 aspect-video overflow-hidden rounded-lg border border-zinc-800 bg-black">
             <iframe key={previewUrl} src={previewUrl} title={`MegaVid episode ${selectedEpisode} preview`} className="h-full w-full" allow="autoplay; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
           </div>
-          <p className="mt-2 text-[10px] text-zinc-600">
-            A generated URL is only a guess based on the sample URL you supplied. Some episode numbers may not exist or may refuse iframe playback. No player source is added to Watchanime.
-          </p>
         </>
       )}
+      <p className="mt-2 text-[10px] text-zinc-600">Only use this after confirming the provider permits embedding. Existing MegaVid sources are skipped rather than duplicated.</p>
     </section>
   );
 }
@@ -513,7 +547,7 @@ export default function AdminAnimeManagePage() {
       <AddEpisodeForm animeId={anime.id} onAdded={state.refetch} />
       <BulkEpisodeTools animeId={anime.id} onAdded={state.refetch} />
       {anime.metadataSource !== 'anilist' && <LinkAniListForm animeId={anime.id} currentLinkedId={anime.anilistLinkedId} onLinked={state.refetch} />}
-      <MegaVidUrlPreview anilistId={anime.anilistLinkedId ?? (anime.metadataSource === 'anilist' ? anime.anilistId : null)} />
+      <MegaVidUrlPreview animeId={anime.id} anilistId={anime.anilistLinkedId ?? (anime.metadataSource === 'anilist' ? anime.anilistId : null)} />
 
       <div>
         <div className="mb-3 flex items-end justify-between gap-3">
@@ -527,7 +561,7 @@ export default function AdminAnimeManagePage() {
                 key={episode.id}
                 episode={episode}
                 onMutate={state.refetch}
-                allowedHint="youtube.com · player.vimeo.com · dailymotion.com (see EMBED_ALLOWED_HOSTS)"
+                allowedHint="youtube.com · player.vimeo.com · dailymotion.com · megavid.buzz"
               />
             ))}
           </div>

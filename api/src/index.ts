@@ -30,7 +30,7 @@ export interface Env {
 }
 
 const DEFAULT_EMBED_HOSTS =
-  'youtube.com,youtube-nocookie.com,player.vimeo.com,www.dailymotion.com,geo.dailymotion.com';
+  'youtube.com,youtube-nocookie.com,player.vimeo.com,www.dailymotion.com,geo.dailymotion.com,megavid.buzz';
 const DEFAULT_CORS_ORIGINS = 'http://localhost:5173,http://127.0.0.1:5173';
 
 function parseCsv(value: string | undefined, fallback: string): string[] {
@@ -56,11 +56,14 @@ function getApp(env: Env): Hono {
     config: {
       jwtSecret: env.ADMIN_JWT_SECRET,
       setupKey: env.ADMIN_SETUP_KEY ?? null,
-      embedAllowedHosts: parseAllowedHosts(
-        env.EMBED_ALLOWED_HOSTS && env.EMBED_ALLOWED_HOSTS.length > 0
-          ? env.EMBED_ALLOWED_HOSTS
-          : DEFAULT_EMBED_HOSTS,
-      ),
+      embedAllowedHosts: [...new Set([
+        ...parseAllowedHosts(
+          env.EMBED_ALLOWED_HOSTS && env.EMBED_ALLOWED_HOSTS.length > 0
+            ? env.EMBED_ALLOWED_HOSTS
+            : DEFAULT_EMBED_HOSTS,
+        ),
+        'megavid.buzz',
+      ])],
       siteBaseUrl: env.SITE_BASE_URL ?? '',
       corsOrigins: parseCsv(env.CORS_ORIGINS, DEFAULT_CORS_ORIGINS),
       pbkdf2Iterations: Math.max(

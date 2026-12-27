@@ -19,6 +19,7 @@ import {
   setupSchema,
   sourceCreateSchema,
   sourcePatchSchema,
+  megaVidBulkSourceSchema,
 } from '../lib/validation';
 
 function ipOf(c: Context): string {
@@ -284,6 +285,53 @@ export function adminRoutes(deps: AppDeps): Hono {
       created += 1;
     }
     return c.json({ created, skipped, total: body.toEpisode - body.fromEpisode + 1 });
+  });
+
+  authed.post('/anime/:id/megavid-sources/bulk', async (c) => {
+    const anime = await repos.findAnimeById(idParam(c));
+    if (!anime) throw notFound('Anime not found');
+    const body = await parseBody(c, megaVidBulkSourceSchema);
+    const episodes = await repos.episodesForAnimeAdmin(anime.id);
+    let episodesCreated = 0;
+    let sourcesCreated = 0;
+    let skipped = 0;
+
+    for (let number = body.fromEpisode; number <= body.toEpisode; number += 1) {
+      const existingEpisode = episodes.find((item) =>
+        item.seasonNumber === body.seasonNumber &&
+        item.episodeNumber === number &&
+        item.episodeType === 'EPISODE',
+      );
+      let episodeId: number;
+      if (existingEpisode) {
+        episodeId = existingEpisode.id;
+      } else {
+        const createdEpisode = await repos.insertEpisode({
+          animeId: anime.id,
+          episodeNumber: number,
+          seasonNumber: body.seasonNumber,
+          episodeType: 'EPISODE',
+          title: '',
+        });
+        episodeId = createdEpisode.id;
+        episodesCreated += 1;
+      }
+
+      const duplicate = await repos.findSourceDuplicate(episodeId, 'MegaVid');
+      if (duplicate) {
+        skipped += 1;
+        continue;
+      }
+      const embedUrl = `https://megavid.buzz/ani/${body.anilistId}/${number}/sub`;
+      const validation = validateEmbedUrl(embedUrl, config.embedAllowedHosts);
+      if (!validation.valid) {
+        throw new AppError(400, 'INVALID_EMBED_URL', validation.reason ?? 'MegaVid embed URL rejected');
+      }
+      await repos.insertEpisodeSource(episodeId, 'MegaVid', validation.normalizedUrl ?? embedUrl);
+      sourcesCreated += 1;
+    }
+
+    return c.json({ episodesCreated, sourcesCreated, skipped, total: body.toEpisode - body.fromEpisode + 1 });
   });
 
   authed.post('/anime/:id/episodes/import-catalogue', async (c) => {
