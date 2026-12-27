@@ -116,6 +116,19 @@ export class KitsuAnimeService {
     });
   }
 
+
+  async byGenre(genre: string, page = 1, perPage = 24): Promise<{ items: AniListAnime[]; hasNextPage: boolean }> {
+    const normalized = genre.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!normalized) return { items: [], hasNextPage: false };
+    const size = Math.min(20, Math.max(1, perPage));
+    const currentPage = Math.max(1, page);
+    return this.cached(`kitsu:genre:${normalized}:${currentPage}:${size}`, async () => {
+      const offset = (currentPage - 1) * size;
+      const result = await this.request(`anime?filter[genres]=${encodeURIComponent(normalized)}&sort=-userCount&page[limit]=${size}&page[offset]=${offset}`);
+      return { items: (result.data ?? []).map(mapKitsuAnime), hasNextPage: Boolean(result.links?.next) };
+    });
+  }
+
   async search(q: string, page = 1, perPage = 24): Promise<{ items: AniListAnime[]; hasNextPage: boolean }> {
     const term = q.trim().slice(0, 100);
     if (term.length < 2) return { items: [], hasNextPage: false };
