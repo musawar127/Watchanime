@@ -226,7 +226,7 @@ export default function AdminImportPage() {
       {debounced.length < 2 ? (
         <EmptyState
           title="Search to get started"
-          message="Type at least 2 characters to search the AniList catalog. Imported anime appear in the Library for episode and source management."
+          message="Type at least 2 characters to search both AniList and Kitsu. Imported anime appear in the Library for episode and source management."
         />
       ) : search.loading ? (
         <div className="space-y-4">
