@@ -117,7 +117,9 @@ export function publicRoutes(deps: AppDeps): Hono {
         altTitles: { romaji: string | null; english: string | null; native: string | null };
       } | null = null;
       try {
-        const metadata = await anilist.byId(record.anilistId);
+        const metadata = record.metadataSource === 'manual'
+          ? null
+          : await anilist.byId(record.anilistId);
         if (metadata) {
           enrichment = {
             averageScore: metadata.averageScore,
@@ -146,7 +148,9 @@ export function publicRoutes(deps: AppDeps): Hono {
         format: enrichment?.format ?? null,
         popularity: null,
       };
-      const catalogEpisodes = await episodeCatalogFor(catalogueTarget);
+      const catalogEpisodes = record.metadataSource === 'manual'
+        ? []
+        : await episodeCatalogFor(catalogueTarget);
       return c.json({
         imported: true,
         anime: { ...record, anilist: enrichment },
