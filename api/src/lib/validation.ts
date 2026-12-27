@@ -68,6 +68,16 @@ export const episodeCreateSchema = z.object({
   title: z.string().trim().max(300).optional().default(''),
 });
 
+export const megaVidBulkSourceSchema = z.object({
+  anilistId: z.number().int().positive().max(10_000_000),
+  fromEpisode: z.number().int().min(1).max(500),
+  toEpisode: z.number().int().min(1).max(500),
+  seasonNumber: z.number().int().min(0).max(100).default(1),
+}).refine(
+  (value) => value.toEpisode >= value.fromEpisode && value.toEpisode - value.fromEpisode <= 99,
+  'MegaVid episode range must be ascending and contain no more than 100 episodes',
+);
+
 export const sourceCreateSchema = z.object({
   providerName: z
     .string()
