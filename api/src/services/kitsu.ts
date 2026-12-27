@@ -101,7 +101,7 @@ export class KitsuAnimeService {
   }
 
   async trending(perPage = 24): Promise<AniListAnime[]> {
-    const size = Math.min(50, Math.max(1, perPage));
+    const size = Math.min(20, Math.max(1, perPage));
     return this.cached(`kitsu:trending:${size}`, async () => {
       const result = await this.request(`trending/anime?page[limit]=${size}`);
       return (result.data ?? []).map(mapKitsuAnime);
@@ -109,7 +109,7 @@ export class KitsuAnimeService {
   }
 
   async popular(perPage = 24): Promise<AniListAnime[]> {
-    const size = Math.min(50, Math.max(1, perPage));
+    const size = Math.min(20, Math.max(1, perPage));
     return this.cached(`kitsu:popular:${size}`, async () => {
       const result = await this.request(`anime?sort=-userCount&page[limit]=${size}`);
       return (result.data ?? []).map(mapKitsuAnime);
@@ -119,7 +119,7 @@ export class KitsuAnimeService {
   async search(q: string, page = 1, perPage = 24): Promise<{ items: AniListAnime[]; hasNextPage: boolean }> {
     const term = q.trim().slice(0, 100);
     if (term.length < 2) return { items: [], hasNextPage: false };
-    const size = Math.min(50, Math.max(1, perPage));
+    const size = Math.min(20, Math.max(1, perPage));
     return this.cached(`kitsu:search:${term}:${page}:${size}`, async () => {
       const offset = (Math.max(1, page) - 1) * size;
       const result = await this.request(`anime?filter[text]=${encodeURIComponent(term)}&page[limit]=${size}&page[offset]=${offset}`);
