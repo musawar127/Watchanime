@@ -8,8 +8,8 @@ workers_dev = true
 
 [vars]
 EMBED_ALLOWED_HOSTS = "youtube.com,youtube-nocookie.com,player.vimeo.com,www.dailymotion.com,geo.dailymotion.com"
-SITE_BASE_URL = ""
-CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+SITE_BASE_URL = "https://watchanime-2jk.pages.dev"
+CORS_ORIGINS = "https://watchanime-2jk.pages.dev"
 
 # D1 database binding — create it with `npx wrangler d1 create watchanime`
 # and paste the printed database_id below, then apply migrations:
@@ -17,7 +17,7 @@ CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
 [[d1_databases]]
 binding = "DB"
 database_name = "watchanime"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "6ebf91c0-3164-4f91-be27-19a531358723"
 
 # Scheduled task structure (Phase 1): the handler is a documented no-op that
 # iterates an empty connector registry. See api/src/sync/connector.ts.
