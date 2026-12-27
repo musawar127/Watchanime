@@ -22,6 +22,7 @@ export const EPISODE_TYPES: readonly EpisodeType[] = ['EPISODE', 'OVA', 'SPECIAL
 export interface AnimeRecord {
   id: number;
   anilistId: number;
+  metadataSource: 'anilist' | 'kitsu' | 'manual';
   slug: string;
   title: string;
   description: string;
