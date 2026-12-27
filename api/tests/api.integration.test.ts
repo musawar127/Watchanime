@@ -249,6 +249,26 @@ describe('import flow', () => {
     ]);
   });
 
+  it('keeps manual anime searchable when external metadata search is down', async () => {
+    const unavailable = stubAniListService();
+    unavailable.search = async () => {
+      throw new Error('AniList and Kitsu are unavailable');
+    };
+    const { app: offlineApp } = createTestApp({ anilist: unavailable });
+    const offlineToken = await setupAdmin(offlineApp);
+    const created = await offlineApp.request('/api/admin/manual-anime', {
+      method: 'POST',
+      headers: authHeaders(offlineToken),
+      body: JSON.stringify({ title: 'Offline Search Anime', status: 'FINISHED' }),
+    });
+    expect(created.status).toBe(201);
+
+    const search = await offlineApp.request('/api/search?q=offline%20search');
+    expect(search.status).toBe(200);
+    const body = (await search.json()) as { anime: Array<{ title: string }> };
+    expect(body.anime.some((anime) => anime.title === 'Offline Search Anime')).toBe(true);
+  });
+
   it('bulk creates an episode range and skips existing episodes', async () => {
     const token = await setupAdmin(app);
     const animeId = await importFixtureAnime(app, token);
