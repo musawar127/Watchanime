@@ -1,0 +1,49 @@
+name: Deploy Watchanime API
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "api/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/deploy-watchanime-api.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Typecheck API
+        run: npm run typecheck -w api
+
+      - name: Apply D1 migrations
+        run: npx wrangler d1 migrations apply watchanime --remote --config api/wrangler.toml
+
+      - name: Deploy Worker
+        run: npx wrangler deploy --config api/wrangler.toml
+
+      - name: Set Worker secrets
+        env:
+          ADMIN_JWT_SECRET: ${{ secrets.ADMIN_JWT_SECRET }}
+          ADMIN_SETUP_KEY: ${{ secrets.ADMIN_SETUP_KEY }}
+        run: |
+          test -n "$ADMIN_JWT_SECRET" || (echo "Missing GitHub Actions secret ADMIN_JWT_SECRET"; exit 1)
+          test -n "$ADMIN_SETUP_KEY" || (echo "Missing GitHub Actions secret ADMIN_SETUP_KEY"; exit 1)
+          printf '%s' "$ADMIN_JWT_SECRET" | npx wrangler secret put ADMIN_JWT_SECRET --config api/wrangler.toml
+          printf '%s' "$ADMIN_SETUP_KEY" | npx wrangler secret put ADMIN_SETUP_KEY --config api/wrangler.toml
