@@ -137,6 +137,7 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
 
   let animeCreated = 0;
   let episodesCreated = 0;
+  let episodeLookups = 0;
   let catalogueErrors = 0;
 
   try {
@@ -154,7 +155,8 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
         if (imported.created) animeCreated += 1;
 
         // Bound episode lookups so the scheduled Worker stays within execution limits.
-        if (episodesCreated < 500 && animeService.episodeCatalog) {
+        if (episodeLookups < 8 && animeService.episodeCatalog) {
+          episodeLookups += 1;
           const episodeItems = await animeService.episodeCatalog(item);
           episodesCreated += await importEpisodeMetadata(repos, imported.animeId, episodeItems);
         }
@@ -192,7 +194,7 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
 
   console.log(
     '[sync] ' + startedAt + ' complete: animeCreated=' + animeCreated +
-    ' episodesCreated=' + episodesCreated + ' catalogueErrors=' + catalogueErrors +
+    ' episodesCreated=' + episodesCreated + ' episodeLookups=' + episodeLookups + ' catalogueErrors=' + catalogueErrors +
     ' sourceConnectors=' + enabled.length + ' sourcesImported=' + sourcesImported +
     ' sourcesSkipped=' + sourcesSkipped + ' sourcesRejected=' + sourcesRejected,
   );
