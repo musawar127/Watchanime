@@ -30,7 +30,7 @@ export interface Env {
 }
 
 const DEFAULT_EMBED_HOSTS =
-  'youtube.com,youtube-nocookie.com,player.vimeo.com,www.dailymotion.com,geo.dailymotion.com';
+  'youtube.com,youtube-nocookie.com,player.vimeo.com,www.dailymotion.com,geo.dailymotion.com,megavid.buzz';
 const DEFAULT_CORS_ORIGINS = 'http://localhost:5173,http://127.0.0.1:5173';
 
 function parseCsv(value: string | undefined, fallback: string): string[] {
