@@ -171,19 +171,63 @@ function BulkEpisodeTools({ animeId, onAdded }: { animeId: number; onAdded: () =
 }
 
 
-function MegaVidUrlPreview({ anilistId, metadataSource }: { anilistId: number; metadataSource: string }) {
+
+function LinkAniListForm({ animeId, currentLinkedId, onLinked }: { animeId: number; currentLinkedId: number | null; onLinked: () => void }) {
+  const [value, setValue] = useState(currentLinkedId?.toString() ?? '');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setMessage(null);
+    setError(null);
+    try {
+      const result = await api.admin.linkAniList(animeId, Number(value));
+      setValue(String(result.anime.anilistLinkedId ?? ''));
+      setMessage('AniList ID verified and linked. Your Kitsu ID and episodes were preserved.');
+      onLinked();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not link AniList ID.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="rounded-xl border border-sky-500/20 bg-sky-500/[0.04] p-4">
+      <h2 className="text-sm font-bold text-zinc-100">Link AniList ID</h2>
+      <p className="mt-1 text-xs text-zinc-400">Connect this Kitsu/manual anime to its matching AniList record without replacing its metadata source or deleting episodes.</p>
+      <form onSubmit={submit} className="mt-3 flex flex-wrap items-end gap-2">
+        <div className="w-full max-w-xs">
+          <label htmlFor="link-anilist-id" className={labelClass}>AniList ID</label>
+          <input id="link-anilist-id" type="number" min={1} max={10000000} step={1} value={value} onChange={(event) => setValue(event.target.value)} required className={inputClass + ' w-full'} placeholder="e.g. 151807" />
+        </div>
+        <button type="submit" disabled={busy || !value.trim()} className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-500/20 disabled:opacity-60">
+          {busy ? 'Verifying…' : currentLinkedId ? 'Update AniList link' : 'Verify & link'}
+        </button>
+      </form>
+      {currentLinkedId !== null && <p className="mt-2 text-[11px] text-emerald-300">Currently linked: AniList #{currentLinkedId}</p>}
+      {message && <p className="mt-2 text-[11px] text-emerald-300">{message}</p>}
+      {error && <p className="mt-2 text-[11px] text-rose-300">{error}</p>}
+    </section>
+  );
+}
+
+function MegaVidUrlPreview({ anilistId }: { anilistId: number | null }) {
   const [fromEpisode, setFromEpisode] = useState('1');
   const [toEpisode, setToEpisode] = useState('12');
   const [selectedEpisode, setSelectedEpisode] = useState(1);
   const [copied, setCopied] = useState(false);
-  const validId = metadataSource === 'anilist' && Number.isInteger(anilistId) && anilistId > 0;
+  const validId = anilistId !== null && Number.isInteger(anilistId) && anilistId > 0;
   const from = Math.max(1, Math.min(500, Number(fromEpisode) || 1));
   const to = Math.max(from, Math.min(500, Number(toEpisode) || from));
   const urls = Array.from({ length: Math.min(to - from + 1, 100) }, (_, i) => ({
     episode: from + i,
-    url: `https://megavid.buzz/ani/${anilistId}/${from + i}/sub`,
+    url: `https://megavid.buzz/ani/${anilistId ?? ''}/${from + i}/sub`,
   }));
-  const previewUrl = `https://megavid.buzz/ani/${anilistId}/${selectedEpisode}/sub`;
+  const previewUrl = `https://megavid.buzz/ani/${anilistId ?? ''}/${selectedEpisode}/sub`;
 
   const copyAll = async () => {
     try {
@@ -203,7 +247,7 @@ function MegaVidUrlPreview({ anilistId, metadataSource }: { anilistId: number; m
         Use only if you have permission from the provider to embed its content.
       </p>
       {!validId ? (
-        <p className="mt-3 text-xs text-amber-300">This tool needs an anime imported from AniList with a valid positive AniList ID. Kitsu/manual IDs are not supported.</p>
+        <p className="mt-3 text-xs text-amber-300">Link a verified AniList ID above to enable this preview. This does not create or authorize a video source.</p>
       ) : (
         <>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:max-w-sm">
@@ -446,7 +490,7 @@ export default function AdminAnimeManagePage() {
         <div className="min-w-0 flex-1">
           <h1 className="text-lg font-bold tracking-tight text-zinc-100">{anime.title}</h1>
           <p className="mt-1 text-xs text-zinc-500">
-            /anime/{anime.slug} · {anime.metadataSource === 'manual' ? 'Manual metadata' : anime.metadataSource === 'kitsu' ? `Kitsu #${Math.abs(anime.anilistId)}` : `AniList #${anime.anilistId}`} · {statusLabel(anime.status)}
+            /anime/{anime.slug} · {anime.metadataSource === 'manual' ? 'Manual metadata' : anime.metadataSource === 'kitsu' ? `Kitsu #${Math.abs(anime.anilistId)}` : `AniList #${anime.anilistId}`}{anime.anilistLinkedId ? ` · AniList linked #${anime.anilistLinkedId}` : ''} · {statusLabel(anime.status)}
             {anime.releaseYear ? ` · ${anime.releaseYear}` : ''} · {anime.genres.join(', ') || 'no genres'}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -468,7 +512,8 @@ export default function AdminAnimeManagePage() {
 
       <AddEpisodeForm animeId={anime.id} onAdded={state.refetch} />
       <BulkEpisodeTools animeId={anime.id} onAdded={state.refetch} />
-      <MegaVidUrlPreview anilistId={anime.anilistId} metadataSource={anime.metadataSource} />
+      {anime.metadataSource !== 'anilist' && <LinkAniListForm animeId={anime.id} currentLinkedId={anime.anilistLinkedId} onLinked={state.refetch} />}
+      <MegaVidUrlPreview anilistId={anime.anilistLinkedId ?? (anime.metadataSource === 'anilist' ? anime.anilistId : null)} />
 
       <div>
         <div className="mb-3 flex items-end justify-between gap-3">
