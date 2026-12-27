@@ -21,10 +21,10 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: "1f72ebe9ec964ff7fcfe58a97075df5e"
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: "20"
 
