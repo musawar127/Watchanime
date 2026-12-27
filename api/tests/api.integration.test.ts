@@ -141,6 +141,77 @@ describe('admin setup, login and auth', () => {
 });
 
 describe('import flow', () => {
+  it('lets an admin add missing anime manually with optional episode placeholders', async () => {
+    const token = await setupAdmin(app);
+    const response = await app.request('/api/admin/manual-anime', {
+      method: 'POST',
+      headers: authHeaders(token),
+      body: JSON.stringify({
+        title: 'Manual Test Anime',
+        description: 'Added by an admin.',
+        poster: 'https://images.example/manual-poster.jpg',
+        banner: '',
+        genres: ['Action', 'Fantasy'],
+        releaseYear: 2026,
+        status: 'RELEASING',
+        initialEpisodes: 3,
+      }),
+    });
+    expect(response.status).toBe(201);
+    const body = (await response.json()) as {
+      anime: { id: number; anilistId: number; metadataSource: string; slug: string };
+      episodesCreated: number;
+    };
+    expect(body.anime.metadataSource).toBe('manual');
+    expect(body.anime.anilistId).toBeLessThan(0);
+    expect(body.anime.slug).toBe('manual-test-anime');
+    expect(body.episodesCreated).toBe(3);
+
+    const publicResponse = await app.request('/api/anime/manual-test-anime');
+    expect(publicResponse.status).toBe(200);
+    const publicBody = (await publicResponse.json()) as {
+      imported: boolean;
+      anime: { metadataSource: string; anilist: unknown };
+      episodes: Array<{ episodeNumber: number }>;
+    };
+    expect(publicBody.imported).toBe(true);
+    expect(publicBody.anime.metadataSource).toBe('manual');
+    expect(publicBody.anime.anilist).toBeNull();
+    expect(publicBody.episodes.map((episode) => episode.episodeNumber)).toEqual([1, 2, 3]);
+
+    const refresh = await app.request(`/api/admin/anime/${body.anime.id}/refresh`, {
+      method: 'POST',
+      headers: authHeaders(token),
+    });
+    expect(refresh.status).toBe(400);
+  });
+
+  it('bulk creates an episode range and skips existing episodes', async () => {
+    const token = await setupAdmin(app);
+    const animeId = await importFixtureAnime(app, token);
+    const first = await app.request(`/api/admin/anime/${animeId}/episodes/bulk`, {
+      method: 'POST',
+      headers: authHeaders(token),
+      body: JSON.stringify({ fromEpisode: 1, toEpisode: 3, seasonNumber: 1 }),
+    });
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ created: 3, skipped: 0, total: 3 });
+
+    const second = await app.request(`/api/admin/anime/${animeId}/episodes/bulk`, {
+      method: 'POST',
+      headers: authHeaders(token),
+      body: JSON.stringify({ fromEpisode: 2, toEpisode: 4, seasonNumber: 1 }),
+    });
+    expect(second.status).toBe(200);
+    expect(await second.json()).toMatchObject({ created: 1, skipped: 2, total: 3 });
+
+    const detail = await app.request(`/api/admin/anime/${animeId}`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const detailBody = (await detail.json()) as { episodes: unknown[] };
+    expect(detailBody.episodes).toHaveLength(4);
+  });
+
   it('imports an anime from AniList and refuses duplicates', async () => {
     const token = await setupAdmin(app);
     const animeId = await importFixtureAnime(app, token);
