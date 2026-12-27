@@ -1,0 +1,10 @@
+# Watchanime robots.txt
+# Replace YOUR-DOMAIN with your production domain, or proxy /robots.txt and
+# /sitemap.xml from the API worker (which fills in the real SITE_BASE_URL) —
+# see docs/DEPLOYMENT.md.
+
+User-agent: *
+Allow: /
+Disallow: /admin
+
+Sitemap: https://YOUR-DOMAIN/sitemap.xml

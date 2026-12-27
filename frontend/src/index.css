@@ -1,0 +1,22 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  ::selection {
+    @apply bg-violet-500/30;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply rounded-full border-2 border-zinc-950 bg-zinc-800;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}

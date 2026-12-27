@@ -1,0 +1,6 @@
+# Cloudflare Pages — same-origin proxying + SPA fallback.
+# Replace YOUR-WORKER-URL with your deployed API worker URL (see docs/DEPLOYMENT.md).
+# Order matters: specific proxy rules first, SPA fallback last.
+/api/*       https://YOUR-WORKER-URL/api/:splat 200
+/sitemap.xml https://YOUR-WORKER-URL/sitemap.xml 200
+/*           /index.html 200
