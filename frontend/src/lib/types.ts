@@ -6,6 +6,7 @@ export type EpisodeType = 'EPISODE' | 'OVA' | 'SPECIAL' | 'MOVIE';
 export interface AnimeRecord {
   id: number;
   anilistId: number;
+  metadataSource: 'anilist' | 'kitsu' | 'manual';
   slug: string;
   title: string;
   description: string;
@@ -184,6 +185,34 @@ export interface AdminAnimeDetailResponse {
       sources: EpisodeSourceAdmin[];
     }
   >;
+}
+
+export interface ManualAnimePayload {
+  title: string;
+  description: string;
+  poster: string;
+  banner: string;
+  genres: string[];
+  releaseYear: number | null;
+  status: AnimeStatus;
+  initialEpisodes: number;
+}
+
+export interface BulkEpisodeRangePayload {
+  fromEpisode: number;
+  toEpisode: number;
+  seasonNumber: number;
+  episodeType: string;
+}
+
+export interface BulkEpisodeResult {
+  created?: number;
+  imported?: number;
+  updated?: number;
+  skipped: number;
+  total?: number;
+  provider?: string;
+  truncated?: boolean;
 }
 
 export interface AdminEpisodePayload {

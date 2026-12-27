@@ -91,7 +91,48 @@ export function publicRoutes(deps: AppDeps): Hono {
       throw badRequest('The "q" query parameter requires at least 2 characters');
     }
     const page = numberParam(c.req.query('page'), { min: 1, max: 50, fallback: 1 });
-    const { items, hasNextPage } = await anilist.search(q, page);
+    let items: AniListAnime[] = [];
+    let hasNextPage = false;
+    try {
+      const result = await anilist.search(q, page);
+      items = result.items;
+      hasNextPage = result.hasNextPage;
+    } catch {
+      // Keep manually curated library search available if both metadata
+      // providers are temporarily unavailable.
+    }
+
+    // Manually created library titles are not present in AniList/Kitsu, so
+    // include them in the first result page to keep them publicly discoverable.
+    if (page === 1) {
+      const library = await repos.listAnime({ q, page: 1, perPage: 100 });
+      const manual = library.items
+        .filter((record) => record.metadataSource === 'manual')
+        .filter((record) => !items.some((item) => item.slug === record.slug))
+        .map((record): AniListAnime => ({
+          anilistId: record.anilistId,
+          slug: record.slug,
+          title: record.title,
+          altTitles: { romaji: null, english: null, native: null },
+          description: record.description,
+          poster: record.poster,
+          banner: record.banner,
+          genres: record.genres,
+          releaseYear: record.releaseYear,
+          status: record.status,
+          averageScore: null,
+          episodesPlanned: null,
+          format: null,
+          popularity: null,
+        }));
+      const combined = [...manual, ...items].slice(0, 50);
+      return c.json({
+        anime: combined,
+        page,
+        hasNextPage: hasNextPage || manual.length + items.length > combined.length || library.items.length === 100,
+      });
+    }
+
     return c.json({ anime: items, page, hasNextPage });
   });
 
@@ -117,7 +158,9 @@ export function publicRoutes(deps: AppDeps): Hono {
         altTitles: { romaji: string | null; english: string | null; native: string | null };
       } | null = null;
       try {
-        const metadata = await anilist.byId(record.anilistId);
+        const metadata = record.metadataSource === 'manual'
+          ? null
+          : await anilist.byId(record.anilistId);
         if (metadata) {
           enrichment = {
             averageScore: metadata.averageScore,
@@ -146,7 +189,9 @@ export function publicRoutes(deps: AppDeps): Hono {
         format: enrichment?.format ?? null,
         popularity: null,
       };
-      const catalogEpisodes = await episodeCatalogFor(catalogueTarget);
+      const catalogEpisodes = record.metadataSource === 'manual'
+        ? []
+        : await episodeCatalogFor(catalogueTarget);
       return c.json({
         imported: true,
         anime: { ...record, anilist: enrichment },

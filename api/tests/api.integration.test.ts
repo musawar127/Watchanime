@@ -141,6 +141,160 @@ describe('admin setup, login and auth', () => {
 });
 
 describe('import flow', () => {
+  it('lets an admin add missing anime manually with optional episode placeholders', async () => {
+    const token = await setupAdmin(app);
+    const response = await app.request('/api/admin/manual-anime', {
+      method: 'POST',
+      headers: authHeaders(token),
+      body: JSON.stringify({
+        title: 'Manual Test Anime',
+        description: 'Added by an admin.',
+        poster: 'https://images.example/manual-poster.jpg',
+        banner: '',
+        genres: ['Action', 'Fantasy'],
+        releaseYear: 2026,
+        status: 'RELEASING',
+        initialEpisodes: 3,
+      }),
+    });
+    expect(response.status).toBe(201);
+    const body = (await response.json()) as {
+      anime: { id: number; anilistId: number; metadataSource: string; slug: string };
+      episodesCreated: number;
+    };
+    expect(body.anime.metadataSource).toBe('manual');
+    expect(body.anime.anilistId).toBeLessThan(0);
+    expect(body.anime.slug).toBe('manual-test-anime');
+    expect(body.episodesCreated).toBe(3);
+
+    const publicResponse = await app.request('/api/anime/manual-test-anime');
+    expect(publicResponse.status).toBe(200);
+    const publicBody = (await publicResponse.json()) as {
+      imported: boolean;
+      anime: { metadataSource: string; anilist: unknown };
+      episodes: Array<{ episodeNumber: number }>;
+    };
+    expect(publicBody.imported).toBe(true);
+    expect(publicBody.anime.metadataSource).toBe('manual');
+    expect(publicBody.anime.anilist).toBeNull();
+    expect(publicBody.episodes.map((episode) => episode.episodeNumber)).toEqual([1, 2, 3]);
+
+    const publicSearch = await app.request('/api/search?q=manual%20test');
+    expect(publicSearch.status).toBe(200);
+    const searchBody = (await publicSearch.json()) as { anime: Array<{ slug: string; anilistId: number }> };
+    expect(searchBody.anime.some((item) => item.slug === 'manual-test-anime' && item.anilistId < 0)).toBe(true);
+
+    const refresh = await app.request(`/api/admin/anime/${body.anime.id}/refresh`, {
+      method: 'POST',
+      headers: authHeaders(token),
+    });
+    expect(refresh.status).toBe(400);
+  });
+
+  it('imports catalogue episode titles and safely skips duplicates', async () => {
+    const catalogueService = stubAniListService();
+    catalogueService.episodeCatalog = async () => [
+      {
+        externalId: 'catalogue-1',
+        episodeNumber: 1,
+        seasonNumber: 1,
+        title: 'The First Step',
+        airDate: '2026-01-01',
+        length: 24,
+        thumbnail: null,
+      },
+      {
+        externalId: 'catalogue-2',
+        episodeNumber: 2,
+        seasonNumber: 1,
+        title: 'A New Journey',
+        airDate: '2026-01-08',
+        length: 24,
+        thumbnail: null,
+      },
+    ];
+    const { app: catalogueApp } = createTestApp({ anilist: catalogueService });
+    const catalogueToken = await setupAdmin(catalogueApp);
+    const catalogueAnimeId = await importFixtureAnime(catalogueApp, catalogueToken);
+    await addEpisode(catalogueApp, catalogueToken, catalogueAnimeId, {
+      episodeNumber: 1,
+      seasonNumber: 1,
+      episodeType: 'EPISODE',
+    });
+
+    const first = await catalogueApp.request(
+      `/api/admin/anime/${catalogueAnimeId}/episodes/import-catalogue`,
+      { method: 'POST', headers: authHeaders(catalogueToken) },
+    );
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ total: 2, imported: 1, updated: 1, skipped: 0 });
+
+    const second = await catalogueApp.request(
+      `/api/admin/anime/${catalogueAnimeId}/episodes/import-catalogue`,
+      { method: 'POST', headers: authHeaders(catalogueToken) },
+    );
+    expect(second.status).toBe(200);
+    expect(await second.json()).toMatchObject({ imported: 0, updated: 0, skipped: 2 });
+
+    const details = await catalogueApp.request(
+      `/api/admin/anime/${catalogueAnimeId}`,
+      { headers: { authorization: `Bearer ${catalogueToken}` } },
+    );
+    const detailsBody = (await details.json()) as {
+      episodes: Array<{ episodeNumber: number; title: string }>;
+    };
+    expect(detailsBody.episodes.map((episode) => episode.title)).toEqual([
+      'The First Step',
+      'A New Journey',
+    ]);
+  });
+
+  it('keeps manual anime searchable when external metadata search is down', async () => {
+    const unavailable = stubAniListService();
+    unavailable.search = async () => {
+      throw new Error('AniList and Kitsu are unavailable');
+    };
+    const { app: offlineApp } = createTestApp({ anilist: unavailable });
+    const offlineToken = await setupAdmin(offlineApp);
+    const created = await offlineApp.request('/api/admin/manual-anime', {
+      method: 'POST',
+      headers: authHeaders(offlineToken),
+      body: JSON.stringify({ title: 'Offline Search Anime', status: 'FINISHED' }),
+    });
+    expect(created.status).toBe(201);
+
+    const search = await offlineApp.request('/api/search?q=offline%20search');
+    expect(search.status).toBe(200);
+    const body = (await search.json()) as { anime: Array<{ title: string }> };
+    expect(body.anime.some((anime) => anime.title === 'Offline Search Anime')).toBe(true);
+  });
+
+  it('bulk creates an episode range and skips existing episodes', async () => {
+    const token = await setupAdmin(app);
+    const animeId = await importFixtureAnime(app, token);
+    const first = await app.request(`/api/admin/anime/${animeId}/episodes/bulk`, {
+      method: 'POST',
+      headers: authHeaders(token),
+      body: JSON.stringify({ fromEpisode: 1, toEpisode: 3, seasonNumber: 1 }),
+    });
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ created: 3, skipped: 0, total: 3 });
+
+    const second = await app.request(`/api/admin/anime/${animeId}/episodes/bulk`, {
+      method: 'POST',
+      headers: authHeaders(token),
+      body: JSON.stringify({ fromEpisode: 2, toEpisode: 4, seasonNumber: 1 }),
+    });
+    expect(second.status).toBe(200);
+    expect(await second.json()).toMatchObject({ created: 1, skipped: 2, total: 3 });
+
+    const detail = await app.request(`/api/admin/anime/${animeId}`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const detailBody = (await detail.json()) as { episodes: unknown[] };
+    expect(detailBody.episodes).toHaveLength(4);
+  });
+
   it('imports an anime from AniList and refuses duplicates', async () => {
     const token = await setupAdmin(app);
     const animeId = await importFixtureAnime(app, token);

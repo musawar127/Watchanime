@@ -22,8 +22,39 @@ export class ResilientAnimeService implements AniListService {
   }
 
   async search(q: string, page = 1, perPage = 24): Promise<{ items: AniListAnime[]; hasNextPage: boolean }> {
-    try { return await this.primary.search(q, page, perPage); }
-    catch { return this.fallback.search(q, page, perPage); }
+    let primary: { items: AniListAnime[]; hasNextPage: boolean };
+    try {
+      primary = await this.primary.search(q, page, perPage);
+    } catch {
+      return this.fallback.search(q, page, perPage);
+    }
+
+    // Search Kitsu as well, even when AniList returns partial results, so an
+    // anime missing from AniList can still be discovered and imported.
+    try {
+      const backup = await this.fallback.search(q, page, perPage);
+      const titleKeys = new Set(
+        primary.items.flatMap((anime) =>
+          [anime.title, anime.altTitles.english, anime.altTitles.romaji, anime.altTitles.native]
+            .filter((value): value is string => Boolean(value))
+            .map((value) => value.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()),
+        ),
+      );
+      const additional = backup.items.filter((anime) => {
+        const aliases = [anime.title, anime.altTitles.english, anime.altTitles.romaji, anime.altTitles.native]
+          .filter((value): value is string => Boolean(value))
+          .map((value) => value.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim());
+        if (aliases.some((alias) => titleKeys.has(alias))) return false;
+        aliases.forEach((alias) => titleKeys.add(alias));
+        return true;
+      });
+      return {
+        items: [...primary.items, ...additional].slice(0, 50),
+        hasNextPage: primary.hasNextPage || backup.hasNextPage,
+      };
+    } catch {
+      return primary;
+    }
   }
 
   async byGenre(genre: string, page = 1, perPage = 24): Promise<{ items: AniListAnime[]; hasNextPage: boolean }> {
@@ -32,7 +63,8 @@ export class ResilientAnimeService implements AniListService {
   }
 
   byId(anilistId: number) {
-    return this.primary.byId(anilistId);
+    // Kitsu records use negative IDs to avoid colliding with AniList IDs.
+    return anilistId < 0 ? this.fallback.byId(Math.abs(anilistId)) : this.primary.byId(anilistId);
   }
 
   async episodeCatalog(anime: AniListAnime): Promise<EpisodeCatalogItem[]> {

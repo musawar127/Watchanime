@@ -1,13 +1,17 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { AppDeps } from '../app';
-import { AppError, conflict, forbidden, isUniqueViolation, notFound, unauthorized } from '../lib/errors';
+import type { AniListAnime } from '../services/anilist';
+import { AppError, badRequest, conflict, forbidden, isUniqueViolation, notFound, unauthorized } from '../lib/errors';
 import { validateEmbedUrl } from '../lib/embed-url';
 import { hashPassword, verifyPassword } from '../lib/password';
 import { signAdminJwt, verifyAdminJwt } from '../lib/jwt';
+import { slugify } from '../lib/slugify';
 import {
   episodeCreateSchema,
+  bulkEpisodeRangeSchema,
   importSchema,
+  manualAnimeSchema,
   loginSchema,
   numberParam,
   parseBody,
@@ -30,6 +34,24 @@ function idParam(c: Context): number {
 export function adminRoutes(deps: AppDeps): Hono {
   const admin = new Hono();
   const { repos, anilist, config, limiters } = deps;
+
+  async function loadEpisodeCatalogue(anime: Awaited<ReturnType<typeof repos.findAnimeById>>) {
+    if (!anime) return { items: [], provider: 'none' };
+    let metadata: AniListAnime | null = null;
+    try {
+      metadata = anime.metadataSource === 'manual'
+        ? await anilist.bestTitleMatch(anime.title)
+        : await anilist.byId(anime.anilistId);
+    } catch {
+      return { items: [], provider: 'unavailable' };
+    }
+    if (!metadata) return { items: [], provider: 'none' };
+    const items = (await anilist.episodeCatalog?.(metadata)) ?? [];
+    return {
+      items,
+      provider: metadata.anilistId < 0 ? 'Kitsu' : 'AniList-linked Kitsu catalogue',
+    };
+  }
 
   // ---- public (one-time setup + login) --------------------------------------
 
@@ -127,6 +149,9 @@ export function adminRoutes(deps: AppDeps): Hono {
   authed.post('/anime/:id/refresh', async (c) => {
     const anime = await repos.findAnimeById(idParam(c));
     if (!anime) throw notFound('Anime not found');
+    if (anime.metadataSource === 'manual') {
+      throw badRequest('This anime was added manually and has no provider metadata to refresh');
+    }
     const metadata = await anilist.byId(anime.anilistId);
     if (!metadata) throw notFound('AniList no longer returns this anime — metadata not refreshed');
     const updated = await repos.updateAnimeMetadata(anime.id, {
@@ -143,6 +168,43 @@ export function adminRoutes(deps: AppDeps): Hono {
     return c.json({ anime: updated });
   });
 
+  authed.post('/manual-anime', async (c) => {
+    const body = await parseBody(c, manualAnimeSchema);
+    const slug = slugify(body.title, `manual-${Date.now()}`);
+    if (await repos.findAnimeBySlug(slug)) {
+      throw conflict('An anime with this title or URL slug already exists');
+    }
+
+    // Reserve a timestamp-sized negative ID for manual records. Kitsu IDs are
+    // much smaller; metadata_source keeps the two providers distinct.
+    let syntheticId = -Date.now();
+    while (await repos.findAnimeByAnilistId(syntheticId)) syntheticId -= 1;
+
+    const anime = await repos.insertAnime({
+      anilistId: syntheticId,
+      metadataSource: 'manual',
+      slug,
+      title: body.title,
+      description: body.description,
+      poster: body.poster,
+      banner: body.banner,
+      genres: body.genres,
+      releaseYear: body.releaseYear,
+      status: body.status,
+    });
+
+    for (let number = 1; number <= body.initialEpisodes; number += 1) {
+      await repos.insertEpisode({
+        animeId: anime.id,
+        episodeNumber: number,
+        seasonNumber: 1,
+        episodeType: 'EPISODE',
+        title: '',
+      });
+    }
+    return c.json({ anime, episodesCreated: body.initialEpisodes }, 201);
+  });
+
   authed.post('/import', async (c) => {
     const { anilistId } = await parseBody(c, importSchema);
     const existing = await repos.findAnimeByAnilistId(anilistId);
@@ -153,6 +215,7 @@ export function adminRoutes(deps: AppDeps): Hono {
     try {
       const created = await repos.insertAnime({
         anilistId: metadata.anilistId,
+        metadataSource: metadata.anilistId < 0 ? 'kitsu' : 'anilist',
         slug: metadata.slug,
         title: metadata.title,
         description: metadata.description,
@@ -169,6 +232,79 @@ export function adminRoutes(deps: AppDeps): Hono {
       }
       throw error;
     }
+  });
+
+  authed.post('/anime/:id/episodes/bulk', async (c) => {
+    const anime = await repos.findAnimeById(idParam(c));
+    if (!anime) throw notFound('Anime not found');
+    const body = await parseBody(c, bulkEpisodeRangeSchema);
+    let created = 0;
+    let skipped = 0;
+    for (let number = body.fromEpisode; number <= body.toEpisode; number += 1) {
+      const duplicate = await repos.findEpisodeDuplicate(
+        anime.id, body.seasonNumber, number, body.episodeType,
+      );
+      if (duplicate) {
+        skipped += 1;
+        continue;
+      }
+      await repos.insertEpisode({
+        animeId: anime.id,
+        episodeNumber: number,
+        seasonNumber: body.seasonNumber,
+        episodeType: body.episodeType,
+        title: '',
+      });
+      created += 1;
+    }
+    return c.json({ created, skipped, total: body.toEpisode - body.fromEpisode + 1 });
+  });
+
+  authed.post('/anime/:id/episodes/import-catalogue', async (c) => {
+    const anime = await repos.findAnimeById(idParam(c));
+    if (!anime) throw notFound('Anime not found');
+    const catalogue = await loadEpisodeCatalogue(anime);
+    const maxImport = 250;
+    const selected = catalogue.items.slice(0, maxImport);
+    let imported = 0;
+    let updated = 0;
+    let skipped = 0;
+
+    for (const item of selected) {
+      if (!Number.isFinite(item.episodeNumber) || item.episodeNumber < 0) {
+        skipped += 1;
+        continue;
+      }
+      const seasonNumber = Number.isFinite(item.seasonNumber) && item.seasonNumber >= 0
+        ? Math.trunc(item.seasonNumber)
+        : 1;
+      const title = (item.title ?? '').trim().slice(0, 300);
+      const duplicate = await repos.findEpisodeDuplicate(
+        anime.id, seasonNumber, item.episodeNumber, 'EPISODE',
+      );
+      if (duplicate) {
+        if (title && await repos.updateEpisodeTitleIfEmpty(duplicate.id, title)) updated += 1;
+        else skipped += 1;
+        continue;
+      }
+      await repos.insertEpisode({
+        animeId: anime.id,
+        episodeNumber: item.episodeNumber,
+        seasonNumber,
+        episodeType: 'EPISODE',
+        title,
+      });
+      imported += 1;
+    }
+
+    return c.json({
+      total: catalogue.items.length,
+      imported,
+      updated,
+      skipped,
+      provider: catalogue.provider,
+      truncated: catalogue.items.length > maxImport,
+    });
   });
 
   authed.post('/anime/:id/episodes', async (c) => {

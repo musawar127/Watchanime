@@ -16,6 +16,9 @@ import type {
   AdminLoginResponse,
   AdminStats,
   AdminUser,
+  BulkEpisodeRangePayload,
+  BulkEpisodeResult,
+  ManualAnimePayload,
   AnimeDetailResponse,
   AnimeRecord,
   EpisodeFeedItem,
@@ -135,6 +138,23 @@ export const api = {
       request<{ anime: AnimeRecord; alreadyImported: boolean }>('/api/admin/import', {
         method: 'POST',
         body: JSON.stringify({ anilistId }),
+        headers: adminHeaders(),
+      }),
+    createManualAnime: (payload: ManualAnimePayload) =>
+      request<{ anime: AnimeRecord; episodesCreated: number }>('/api/admin/manual-anime', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        headers: adminHeaders(),
+      }),
+    bulkCreateEpisodes: (animeId: number, payload: BulkEpisodeRangePayload) =>
+      request<BulkEpisodeResult>(`/api/admin/anime/${animeId}/episodes/bulk`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        headers: adminHeaders(),
+      }),
+    importEpisodeCatalogue: (animeId: number) =>
+      request<BulkEpisodeResult>(`/api/admin/anime/${animeId}/episodes/import-catalogue`, {
+        method: 'POST',
         headers: adminHeaders(),
       }),
     refreshAnime: (id: number) =>

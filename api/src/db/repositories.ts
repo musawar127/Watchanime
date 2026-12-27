@@ -16,6 +16,7 @@ import type {
 interface AnimeRow {
   id: number;
   anilist_id: number;
+  metadata_source: string;
   slug: string;
   title: string;
   description: string;
@@ -68,6 +69,7 @@ function animeFromRow(row: AnimeRow): AnimeRecord {
   return {
     id: row.id,
     anilistId: row.anilist_id,
+    metadataSource: row.metadata_source as 'anilist' | 'kitsu' | 'manual',
     slug: row.slug,
     title: row.title,
     description: row.description,
@@ -116,6 +118,7 @@ function adminFromRow(row: AdminRow): AdminUserRecord & { passwordHash: string }
 
 export interface NewAnimeInput {
   anilistId: number;
+  metadataSource?: 'anilist' | 'kitsu' | 'manual';
   slug: string;
   title: string;
   description: string;
@@ -176,10 +179,11 @@ export function createRepositories(db: Db) {
 
   async function insertAnime(input: NewAnimeInput): Promise<AnimeRecord> {
     await db.run(
-      `INSERT INTO anime (anilist_id, slug, title, description, poster, banner, genres, release_year, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO anime (anilist_id, metadata_source, slug, title, description, poster, banner, genres, release_year, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         input.anilistId,
+        input.metadataSource ?? 'anilist',
         input.slug,
         input.title,
         input.description,
@@ -300,6 +304,14 @@ export function createRepositories(db: Db) {
     const created = await findEpisodeById(result.lastInsertRowid);
     if (!created) throw new Error('Inserting episode failed');
     return created;
+  }
+
+  async function updateEpisodeTitleIfEmpty(id: number, title: string): Promise<boolean> {
+    const result = await db.run(
+      "UPDATE episodes SET title = ? WHERE id = ? AND TRIM(title) = ''",
+      [title, id],
+    );
+    return result.changes > 0;
   }
 
   async function deleteEpisode(id: number): Promise<boolean> {
@@ -506,6 +518,7 @@ export function createRepositories(db: Db) {
     findEpisodeById,
     findEpisodeDuplicate,
     insertEpisode,
+    updateEpisodeTitleIfEmpty,
     deleteEpisode,
     episodesForAnime,
     episodesForAnimeAdmin,
