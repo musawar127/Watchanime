@@ -11,6 +11,7 @@ import {
   episodeCreateSchema,
   bulkEpisodeRangeSchema,
   importSchema,
+  linkAniListSchema,
   manualAnimeSchema,
   loginSchema,
   numberParam,
@@ -138,6 +139,29 @@ export function adminRoutes(deps: AppDeps): Hono {
     const anime = await repos.findAnimeById(idParam(c));
     if (!anime) throw notFound('Anime not found');
     return c.json({ anime, episodes: await repos.episodesForAnimeAdmin(anime.id) });
+  });
+
+  authed.post('/anime/:id/link-anilist', async (c) => {
+    const anime = await repos.findAnimeById(idParam(c));
+    if (!anime) throw notFound('Anime not found');
+    const { anilistId } = await parseBody(c, linkAniListSchema);
+    const metadata = await anilist.byId(anilistId);
+    if (!metadata || metadata.anilistId !== anilistId) throw notFound(`No AniList anime with id ${anilistId}`);
+    const normalizeTitle = (value: string) => value.toLowerCase().normalize('NFKD')
+      .replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    const knownTitles = [metadata.title, metadata.altTitles.romaji, metadata.altTitles.english, metadata.altTitles.native]
+      .filter((value): value is string => Boolean(value)).map(normalizeTitle);
+    if (!knownTitles.includes(normalizeTitle(anime.title))) {
+      throw badRequest('AniList title does not match this anime. Check the ID before linking.');
+    }
+    if (anime.releaseYear && metadata.releaseYear && anime.releaseYear !== metadata.releaseYear) {
+      throw badRequest('AniList release year does not match this anime. Check the ID before linking.');
+    }
+    const existingLink = await repos.findAnimeByAniListLinkId(anilistId);
+    if (existingLink && existingLink.id !== anime.id) throw conflict('This AniList ID is already linked to another anime in your library.');
+    const updated = await repos.linkAnimeToAniList(anime.id, anilistId);
+    if (!updated) throw notFound('Anime not found');
+    return c.json({ anime: updated, linkedMetadata: metadata });
   });
 
   authed.delete('/anime/:id', async (c) => {
