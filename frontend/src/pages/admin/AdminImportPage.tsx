@@ -17,11 +17,11 @@ function ImportCard({ anime }: { anime: AniListAnime }) {
     setStatus({ state: 'importing' });
     try {
       const result = await api.admin.importAnime(anime.anilistId);
-      setStatus(
-        result.alreadyImported
-          ? { state: 'exists', message: 'Already in the library' }
-          : { state: 'imported', message: 'Imported — manage it in the Library' },
-      );
+      const catalogue = await api.admin.importEpisodeCatalogue(result.anime.id);
+      const summary = ` · ${catalogue.imported} episodes added${catalogue.updated ? `, ${catalogue.updated} titles filled` : ''}${catalogue.skipped ? `, ${catalogue.skipped} duplicates skipped` : ''}`;
+      setStatus(result.alreadyImported
+        ? { state: 'exists', message: `Already in library${summary}` }
+        : { state: 'imported', message: `Anime imported${summary}` });
     } catch (error) {
       setStatus({
         state: 'error',
@@ -177,6 +177,8 @@ function ManualAnimeForm() {
 }
 
 export default function AdminImportPage() {
+  const [seriesUrl, setSeriesUrl] = useState('');
+  const [seriesUrlMessage, setSeriesUrlMessage] = useState('');
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
 
@@ -193,14 +195,38 @@ export default function AdminImportPage() {
     [debounced],
   );
 
+  const importFromSeriesUrl = (event: FormEvent) => {
+    event.preventDefault();
+    try {
+      const parsed = new URL(seriesUrl.trim());
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error();
+      const slug = parsed.pathname.split('/').filter(Boolean).pop() ?? '';
+      if (!slug || !/series|anime/i.test(parsed.pathname)) throw new Error();
+      const title = slug.replace(/-gogoanime-online.*$/i, '').replace(/-gogoanime.*$/i, '').replace(/-online.*$/i, '').replace(/-episode-\d+.*$/i, '').replace(/[-_]+/g, ' ').trim();
+      if (!title) throw new Error();
+      setQuery(title);
+      setSeriesUrlMessage(`Title detected: ${title}. Select the matching season below to import its metadata and episode catalogue.`);
+    } catch {
+      setSeriesUrlMessage('Paste a valid series page URL to continue.');
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-bold tracking-tight text-zinc-100">Import anime</h1>
-        <p className="mt-1 text-sm text-zinc-500">
-          Search AniList and Kitsu together. If an anime is missing from both, add its details manually below.
-        </p>
+        <p className="mt-1 text-sm text-zinc-500">Search AniList and Kitsu together, or paste a series URL to detect the title and fetch episode metadata.</p>
       </div>
+
+      <section className="rounded-xl border border-violet-800/40 bg-violet-950/20 p-4">
+        <h2 className="text-sm font-bold text-zinc-100">Paste Series URL</h2>
+        <p className="mt-1 text-xs text-zinc-500">The page slug is used to search trusted metadata catalogues. Video streams are not scraped.</p>
+        <form onSubmit={importFromSeriesUrl} className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <input type="url" value={seriesUrl} onChange={(e) => setSeriesUrl(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2 text-sm text-zinc-200 placeholder-zinc-600" placeholder="https://site.example/series/anime-name-online/" required />
+          <button type="submit" className="rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white">Fetch Anime & Episodes</button>
+        </form>
+        {seriesUrlMessage && <p className="mt-2 text-xs text-violet-200">{seriesUrlMessage}</p>}
+      </section>
 
       <div className="relative max-w-xl">
         <svg
