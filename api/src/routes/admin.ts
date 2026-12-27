@@ -148,7 +148,7 @@ export function adminRoutes(deps: AppDeps): Hono {
     const metadata = await anilist.byId(anilistId);
     if (!metadata || metadata.anilistId !== anilistId) throw notFound(`No AniList anime with id ${anilistId}`);
     const normalizeTitle = (value: string) => value.toLowerCase().normalize('NFKD')
-      .replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+      .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
     const knownTitles = [metadata.title, metadata.altTitles.romaji, metadata.altTitles.english, metadata.altTitles.native]
       .filter((value): value is string => Boolean(value)).map(normalizeTitle);
     if (!knownTitles.includes(normalizeTitle(anime.title))) {
