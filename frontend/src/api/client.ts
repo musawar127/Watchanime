@@ -162,6 +162,10 @@ export const api = {
         method: 'POST',
         headers: adminHeaders(),
       }),
+    linkAniList: (id: number, anilistId: number) =>
+      request<{ anime: AnimeRecord }>(`/api/admin/anime/${id}/link-anilist`, {
+        method: 'POST', body: JSON.stringify({ anilistId }), headers: adminHeaders(),
+      }),
     addEpisode: (animeId: number, episode: AdminEpisodePayload) =>
       request<{ episode: { id: number } }>(`/api/admin/anime/${animeId}/episodes`, {
         method: 'POST',
