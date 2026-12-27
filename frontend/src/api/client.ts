@@ -1,0 +1,174 @@
+/**
+ * Single typed API client for the whole SPA.
+ *
+ * - Default mode: relative `/api` requests (Vite dev proxy locally, Cloudflare
+ *   Pages `_redirects` proxy in production).
+ * - Cross-origin mode: set VITE_API_BASE_URL at build time.
+ * - The admin token is attached only to /api/admin/* calls.
+ * - Embed URLs are re-validated client-side before any iframe is rendered.
+ */
+
+import { getAdminToken } from '../lib/admin-auth';
+import type {
+  AdminAnimeDetailResponse,
+  AdminAnimeListResponse,
+  AdminEpisodePayload,
+  AdminLoginResponse,
+  AdminStats,
+  AdminUser,
+  AnimeDetailResponse,
+  AnimeRecord,
+  EpisodeFeedItem,
+  EpisodeSourceAdmin,
+  EpisodeWatchResponse,
+  GenresResponse,
+  GenreResponse,
+  SearchResponse,
+} from '../lib/types';
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers: Record<string, string> = { accept: 'application/json' };
+  if (init.body) headers['content-type'] = 'application/json';
+  for (const [key, value] of Object.entries(init.headers ?? {})) {
+    if (typeof value === 'string') headers[key] = value;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  } catch {
+    throw new ApiError(0, 'NETWORK', 'Could not reach the Watchanime API.');
+  }
+
+  if (!response.ok) {
+    let code = `HTTP_${response.status}`;
+    let message = `Request failed (${response.status}).`;
+    try {
+      const body = (await response.json()) as { error?: { code?: string; message?: string } };
+      if (body?.error) {
+        if (body.error.code) code = body.error.code;
+        if (body.error.message) message = body.error.message;
+      }
+    } catch {
+      // non-JSON error body — keep defaults
+    }
+    throw new ApiError(response.status, code, message);
+  }
+  return (await response.json()) as T;
+}
+
+function adminHeaders(): Record<string, string> {
+  const token = getAdminToken();
+  return token ? { authorization: `Bearer ${token}` } : {};
+}
+
+/**
+ * Client-side iframe host re-validation — mirrors the backend allowlist check.
+ * The iframe is only rendered when BOTH the server and this check agree.
+ */
+export function isEmbedUrlAllowed(url: string, allowedHosts: string[]): boolean {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    return allowedHosts.some((entry) => {
+      const base = entry.trim().toLowerCase();
+      if (!base) return false;
+      return host === base || host.endsWith('.' + base);
+    });
+  } catch {
+    return false;
+  }
+}
+
+export const api = {
+  trending: () => request<{ anime: SearchResponse['anime'] }>('/api/anime/trending'),
+  popular: () => request<{ anime: SearchResponse['anime'] }>('/api/anime/popular'),
+  latestEpisodes: () => request<{ episodes: EpisodeFeedItem[] }>('/api/episodes/recent?limit=12'),
+  search: (q: string, page = 1) =>
+    request<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}&page=${page}`),
+  genres: () => request<GenresResponse>('/api/genres'),
+  genre: (slug: string, page = 1) =>
+    request<GenreResponse>(`/api/genre/${encodeURIComponent(slug)}?page=${page}`),
+  anime: (slug: string) => request<AnimeDetailResponse>(`/api/anime/${encodeURIComponent(slug)}`),
+  episode: (id: string) => request<EpisodeWatchResponse>(`/api/episodes/${encodeURIComponent(id)}`),
+
+  admin: {
+    setup: (setupKey: string, email: string, password: string) =>
+      request<AdminLoginResponse>('/api/admin/setup', {
+        method: 'POST',
+        body: JSON.stringify({ setupKey, email, password }),
+      }),
+    login: (email: string, password: string) =>
+      request<AdminLoginResponse>('/api/admin/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      }),
+    me: () => request<{ user: AdminUser }>('/api/admin/me', { headers: adminHeaders() }),
+    stats: () => request<AdminStats>('/api/admin/stats', { headers: adminHeaders() }),
+    listAnime: (q = '', page = 1, perPage = 20) =>
+      request<AdminAnimeListResponse>(
+        `/api/admin/anime?q=${encodeURIComponent(q)}&page=${page}&perPage=${perPage}`,
+        { headers: adminHeaders() },
+      ),
+    getAnime: (id: number) =>
+      request<AdminAnimeDetailResponse>(`/api/admin/anime/${id}`, { headers: adminHeaders() }),
+    deleteAnime: (id: number) =>
+      request<{ ok: boolean }>(`/api/admin/anime/${id}`, {
+        method: 'DELETE',
+        headers: adminHeaders(),
+      }),
+    importAnime: (anilistId: number) =>
+      request<{ anime: AnimeRecord; alreadyImported: boolean }>('/api/admin/import', {
+        method: 'POST',
+        body: JSON.stringify({ anilistId }),
+        headers: adminHeaders(),
+      }),
+    refreshAnime: (id: number) =>
+      request<{ anime: AnimeRecord }>(`/api/admin/anime/${id}/refresh`, {
+        method: 'POST',
+        headers: adminHeaders(),
+      }),
+    addEpisode: (animeId: number, episode: AdminEpisodePayload) =>
+      request<{ episode: { id: number } }>(`/api/admin/anime/${animeId}/episodes`, {
+        method: 'POST',
+        body: JSON.stringify(episode),
+        headers: adminHeaders(),
+      }),
+    deleteEpisode: (id: number) =>
+      request<{ ok: boolean }>(`/api/admin/episodes/${id}`, {
+        method: 'DELETE',
+        headers: adminHeaders(),
+      }),
+    addSource: (episodeId: number, providerName: string, embedUrl: string) =>
+      request<{ source: EpisodeSourceAdmin }>(`/api/admin/episodes/${episodeId}/sources`, {
+        method: 'POST',
+        body: JSON.stringify({ providerName, embedUrl }),
+        headers: adminHeaders(),
+      }),
+    setSourceActive: (id: number, isActive: boolean) =>
+      request<{ source: EpisodeSourceAdmin }>(`/api/admin/sources/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isActive }),
+        headers: adminHeaders(),
+      }),
+    deleteSource: (id: number) =>
+      request<{ ok: boolean }>(`/api/admin/sources/${id}`, {
+        method: 'DELETE',
+        headers: adminHeaders(),
+      }),
+  },
+};
