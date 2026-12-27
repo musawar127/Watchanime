@@ -15,11 +15,40 @@ export const setupSchema = loginSchema.extend({
 
 export const importSchema = z.object({
   anilistId: z
-    .number({ invalid_type_error: 'anilistId must be a number' })
+    .number({ invalid_type_error: 'Anime provider ID must be a number' })
     .int()
-    .positive()
-    .max(10_000_000),
+    .min(-10_000_000)
+    .max(10_000_000)
+    .refine((value) => value !== 0, 'Anime provider ID cannot be zero'),
 });
+
+const optionalHttpsUrl = z
+  .string()
+  .trim()
+  .max(2048)
+  .refine((value) => !value || /^https:\/\//i.test(value), 'Image URL must use HTTPS')
+  .default('');
+
+export const manualAnimeSchema = z.object({
+  title: z.string().trim().min(1, 'Anime title is required').max(150),
+  description: z.string().trim().max(2000).default(''),
+  poster: optionalHttpsUrl,
+  banner: optionalHttpsUrl,
+  genres: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
+  releaseYear: z.number().int().min(1900).max(2100).nullable().default(null),
+  status: z.enum(['FINISHED', 'RELEASING', 'NOT_YET_RELEASED', 'CANCELLED', 'HIATUS']).default('FINISHED'),
+  initialEpisodes: z.number().int().min(0).max(250).default(0),
+});
+
+export const bulkEpisodeRangeSchema = z.object({
+  fromEpisode: z.number().int().min(1).max(500),
+  toEpisode: z.number().int().min(1).max(500),
+  seasonNumber: z.number().int().min(0).max(100).default(1),
+  episodeType: z.enum(['EPISODE', 'OVA', 'SPECIAL', 'MOVIE']).default('EPISODE'),
+}).refine(
+  (value) => value.toEpisode >= value.fromEpisode && value.toEpisode - value.fromEpisode <= 249,
+  'Episode range must be in ascending order and contain no more than 250 episodes',
+);
 
 export const episodeCreateSchema = z.object({
   seasonNumber: z.number().int().min(0).max(100).default(1),
