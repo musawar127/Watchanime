@@ -34,7 +34,7 @@ describe('Kitsu fallback mapping', () => {
   });
 
   it('maps episode metadata from the Kitsu episodes endpoint without any video URL', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       data: [{
         id: 'episode-77',
         attributes: {
@@ -52,7 +52,8 @@ describe('Kitsu fallback mapping', () => {
     }), {
       status: 200,
       headers: { 'content-type': 'application/vnd.api+json' },
-    })) as unknown as typeof fetch;
+    }));
+    const fetchImpl = fetchMock as unknown as typeof fetch;
     const service = new KitsuAnimeService(new MemoryTtlCache(), fetchImpl);
     const episodes = await service.episodes(123);
 
@@ -65,7 +66,7 @@ describe('Kitsu fallback mapping', () => {
       length: 24,
       thumbnail: 'https://media.example/episode-77.jpg',
     }]);
-    expect(String(fetchImpl.mock.calls[0]?.[0])).toContain('/anime/123/episodes?page[limit]=20');
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/anime/123/episodes?page[limit]=20');
     expect(JSON.stringify(episodes)).not.toContain('video');
   });
 
