@@ -19,6 +19,8 @@ export function createTestDb(): Db {
     'utf8',
   );
   database.exec(metadataSourceMigration);
+  const anilistLinkMigration = readFileSync(new URL('../../migrations/0003_anilist_link_id.sql', import.meta.url), 'utf8');
+  database.exec(anilistLinkMigration);
   database.pragma('foreign_keys = ON');
 
   return {

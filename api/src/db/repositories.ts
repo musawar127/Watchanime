@@ -16,6 +16,7 @@ import type {
 interface AnimeRow {
   id: number;
   anilist_id: number;
+  anilist_link_id: number | null;
   metadata_source: string;
   slug: string;
   title: string;
@@ -69,6 +70,7 @@ function animeFromRow(row: AnimeRow): AnimeRecord {
   return {
     id: row.id,
     anilistId: row.anilist_id,
+    anilistLinkedId: row.anilist_link_id ?? null,
     metadataSource: row.metadata_source as 'anilist' | 'kitsu' | 'manual',
     slug: row.slug,
     title: row.title,
@@ -170,6 +172,16 @@ export function createRepositories(db: Db) {
   async function findAnimeByAnilistId(anilistId: number): Promise<AnimeRecord | undefined> {
     const row = await db.first<AnimeRow>('SELECT * FROM anime WHERE anilist_id = ?', [anilistId]);
     return row ? animeFromRow(row) : undefined;
+  }
+
+  async function findAnimeByAniListLinkId(anilistId: number): Promise<AnimeRecord | undefined> {
+    const row = await db.first<AnimeRow>('SELECT * FROM anime WHERE anilist_link_id = ?', [anilistId]);
+    return row ? animeFromRow(row) : undefined;
+  }
+
+  async function linkAnimeToAniList(id: number, anilistId: number): Promise<AnimeRecord | undefined> {
+    await db.run("UPDATE anime SET anilist_link_id = ?, updated_at = datetime('now') WHERE id = ?", [anilistId, id]);
+    return findAnimeById(id);
   }
 
   async function findAnimeById(id: number): Promise<AnimeRecord | undefined> {
@@ -506,6 +518,8 @@ export function createRepositories(db: Db) {
   return {
     findAnimeBySlug,
     findAnimeByAnilistId,
+    findAnimeByAniListLinkId,
+    linkAnimeToAniList,
     findAnimeById,
     insertAnime,
     updateAnimeMetadata,

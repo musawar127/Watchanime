@@ -11,6 +11,7 @@ import {
   authHeaders,
   createTestApp,
   importFixtureAnime,
+  makeAniListAnime,
   setupAdmin,
   stubAniListService,
 } from './helpers/app-fixture';
@@ -137,6 +138,42 @@ describe('admin setup, login and auth', () => {
     expect(res.status).toBe(422);
     const body = (await res.json()) as { error: { code: string } };
     expect(body.error.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('Kitsu to AniList linking', () => {
+  it('links AniList identity without replacing Kitsu metadata ID or existing episodes', async () => {
+    const linkedMetadata = makeAniListAnime({
+      anilistId: 999101,
+      title: 'Ore dake Level Up na Ken',
+      altTitles: { romaji: 'Ore dake Level Up na Ken', english: 'Solo Leveling', native: null },
+      releaseYear: 2024,
+      episodesPlanned: 12,
+    });
+    const { app: linkApp, repos } = createTestApp({ anilist: stubAniListService([linkedMetadata]) });
+    const token = await setupAdmin(linkApp);
+    const anime = await repos.insertAnime({
+      anilistId: -46231,
+      metadataSource: 'kitsu',
+      slug: 'ore-dake-level-up-na-ken',
+      title: 'Ore Dake Level Up na Ken',
+      description: '', poster: '', banner: '', genres: [],
+      releaseYear: 2024, status: 'FINISHED',
+    });
+    const episodeId = await addEpisode(linkApp, token, anime.id, {
+      episodeNumber: 1, seasonNumber: 1, episodeType: 'EPISODE', title: 'Episode 1',
+    });
+
+    const response = await linkApp.request('/api/admin/anime/' + anime.id + '/link-anilist', {
+      method: 'POST', headers: authHeaders(token), body: JSON.stringify({ anilistId: 999101 }),
+    });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { anime: { anilistId: number; anilistLinkedId: number; metadataSource: string } };
+    expect(body.anime).toMatchObject({ anilistId: -46231, anilistLinkedId: 999101, metadataSource: 'kitsu' });
+
+    const detail = await linkApp.request('/api/admin/anime/' + anime.id, { headers: authHeaders(token) });
+    const detailBody = (await detail.json()) as { episodes: Array<{ id: number }> };
+    expect(detailBody.episodes.map((episode) => episode.id)).toEqual([episodeId]);
   });
 });
 

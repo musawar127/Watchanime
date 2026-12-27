@@ -123,7 +123,7 @@ export default function AdminAnimeListPage() {
                       </div>
                     </div>
                   </td>
-                  <td className="hidden px-4 py-3 text-zinc-400 md:table-cell">{anime.anilistId}</td>
+                  <td className="hidden px-4 py-3 text-zinc-400 md:table-cell">{anime.anilistLinkedId ?? (anime.metadataSource === 'anilist' ? anime.anilistId : '—')}</td>
                   <td className="px-4 py-3 text-zinc-300">{anime.episodeCount}</td>
                   <td className="hidden px-4 py-3 text-zinc-300 sm:table-cell">{anime.sourceCount}</td>
                   <td className="px-4 py-3">
