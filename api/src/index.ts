@@ -56,11 +56,14 @@ function getApp(env: Env): Hono {
     config: {
       jwtSecret: env.ADMIN_JWT_SECRET,
       setupKey: env.ADMIN_SETUP_KEY ?? null,
-      embedAllowedHosts: parseAllowedHosts(
-        env.EMBED_ALLOWED_HOSTS && env.EMBED_ALLOWED_HOSTS.length > 0
-          ? env.EMBED_ALLOWED_HOSTS
-          : DEFAULT_EMBED_HOSTS,
-      ),
+      embedAllowedHosts: [...new Set([
+        ...parseAllowedHosts(
+          env.EMBED_ALLOWED_HOSTS && env.EMBED_ALLOWED_HOSTS.length > 0
+            ? env.EMBED_ALLOWED_HOSTS
+            : DEFAULT_EMBED_HOSTS,
+        ),
+        'megavid.buzz',
+      ])],
       siteBaseUrl: env.SITE_BASE_URL ?? '',
       corsOrigins: parseCsv(env.CORS_ORIGINS, DEFAULT_CORS_ORIGINS),
       pbkdf2Iterations: Math.max(
