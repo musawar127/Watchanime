@@ -144,26 +144,25 @@ export function adminRoutes(deps: AppDeps): Hono {
   authed.post('/anime/:id/link-anilist', async (c) => {
     const anime = await repos.findAnimeById(idParam(c));
     if (!anime) throw notFound('Anime not found');
-    const { anilistId } = await parseBody(c, linkAniListSchema);
-    const metadata = await anilist.byId(anilistId);
-    if (!metadata || metadata.anilistId !== anilistId) throw notFound(`No AniList anime with id ${anilistId}`);
-    const normalizeTitle = (value: string) => value.toLowerCase().normalize('NFKD')
-      .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-    const knownTitles = [metadata.title, metadata.altTitles.romaji, metadata.altTitles.english, metadata.altTitles.native]
-      .filter((value): value is string => Boolean(value)).map(normalizeTitle);
-    if (!knownTitles.includes(normalizeTitle(anime.title))) {
-      throw badRequest('AniList title does not match this anime. Check the ID before linking.');
+    const { anilistId, confirmMatch } = await parseBody(c, linkAniListSchema);
+    if (confirmMatch !== true) throw badRequest('Confirm the AniList title and release year before linking.');
+    if (anime.metadataSource === 'anilist') {
+      throw badRequest('This anime already uses AniList as its metadata source.');
     }
-    if (anime.releaseYear && metadata.releaseYear && anime.releaseYear !== metadata.releaseYear) {
-      throw badRequest('AniList release year does not match this anime. Check the ID before linking.');
-    }
+    // AniList has manually blocked requests from this Worker. This is an
+    // explicit admin-attested association, not an API-verified metadata link.
+    // The admin must open the official AniList page and check its title/year.
     const existingNative = await repos.findAnimeByAnilistId(anilistId);
-    if (existingNative && existingNative.id !== anime.id) throw conflict('This AniList anime already exists as a separate library entry. Manage that entry instead of creating a duplicate link.');
+    if (existingNative && existingNative.id !== anime.id) {
+      throw conflict('This AniList anime already exists as a separate library entry. Manage that entry instead of creating a duplicate link.');
+    }
     const existingLink = await repos.findAnimeByAniListLinkId(anilistId);
-    if (existingLink && existingLink.id !== anime.id) throw conflict('This AniList ID is already linked to another anime in your library.');
+    if (existingLink && existingLink.id !== anime.id) {
+      throw conflict('This AniList ID is already linked to another anime in your library.');
+    }
     const updated = await repos.linkAnimeToAniList(anime.id, anilistId);
     if (!updated) throw notFound('Anime not found');
-    return c.json({ anime: updated, linkedMetadata: metadata });
+    return c.json({ anime: updated, linkVerification: 'admin-confirmed' });
   });
 
   authed.delete('/anime/:id', async (c) => {

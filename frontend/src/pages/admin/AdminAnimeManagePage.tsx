@@ -174,9 +174,14 @@ function BulkEpisodeTools({ animeId, onAdded }: { animeId: number; onAdded: () =
 
 function LinkAniListForm({ animeId, currentLinkedId, onLinked }: { animeId: number; currentLinkedId: number | null; onLinked: () => void }) {
   const [value, setValue] = useState(currentLinkedId?.toString() ?? '');
+  const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const officialUrl = /^\d+$/.test(value.trim()) && Number(value) > 0
+    ? `https://anilist.co/anime/${Number(value)}`
+    : null;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -184,9 +189,10 @@ function LinkAniListForm({ animeId, currentLinkedId, onLinked }: { animeId: numb
     setMessage(null);
     setError(null);
     try {
-      const result = await api.admin.linkAniList(animeId, Number(value));
+      const result = await api.admin.linkAniList(animeId, Number(value), true);
       setValue(String(result.anime.anilistLinkedId ?? ''));
-      setMessage('AniList ID verified and linked. Your Kitsu ID and episodes were preserved.');
+      setConfirmed(false);
+      setMessage('AniList ID saved as an admin-confirmed link. Kitsu metadata and episodes were preserved.');
       onLinked();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not link AniList ID.');
@@ -197,20 +203,34 @@ function LinkAniListForm({ animeId, currentLinkedId, onLinked }: { animeId: numb
 
   return (
     <section className="rounded-xl border border-sky-500/20 bg-sky-500/[0.04] p-4">
-      <h2 className="text-sm font-bold text-zinc-100">Link AniList ID</h2>
-      <p className="mt-1 text-xs text-zinc-400">Connect this Kitsu/manual anime to its matching AniList record without replacing its metadata source or deleting episodes.</p>
-      <form onSubmit={submit} className="mt-3 flex flex-wrap items-end gap-2">
-        <div className="w-full max-w-xs">
-          <label htmlFor="link-anilist-id" className={labelClass}>AniList ID</label>
-          <input id="link-anilist-id" type="number" min={1} max={10000000} step={1} value={value} onChange={(event) => setValue(event.target.value)} required className={inputClass + ' w-full'} placeholder="e.g. 151807" />
+      <h2 className="text-sm font-bold text-zinc-100">Link AniList ID · Manual confirmation</h2>
+      <p className="mt-1 text-xs text-zinc-400">
+        AniList is blocking automated requests from this server. Open the official AniList page below, check that its anime title and release year match this Kitsu/manual entry, then confirm. This saves the ID only; it does not import or replace metadata.
+      </p>
+      <form onSubmit={submit} className="mt-3 space-y-3">
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="w-full max-w-xs">
+            <label htmlFor="link-anilist-id" className={labelClass}>AniList ID</label>
+            <input id="link-anilist-id" type="number" min={1} max={10000000} step={1} value={value} onChange={(event) => { setValue(event.target.value); setConfirmed(false); }} required className={inputClass + ' w-full'} placeholder="e.g. 184694" />
+          </div>
+          {officialUrl && (
+            <a href={officialUrl} target="_blank" rel="noreferrer" className="rounded-lg border border-zinc-700 bg-zinc-900/60 px-3.5 py-2 text-xs font-semibold text-sky-200 hover:border-sky-500/40">
+              Open official AniList page ↗
+            </a>
+          )}
         </div>
-        <button type="submit" disabled={busy || !value.trim()} className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-500/20 disabled:opacity-60">
-          {busy ? 'Verifying…' : currentLinkedId ? 'Update AniList link' : 'Verify & link'}
+        <label className="flex items-start gap-2 text-xs text-zinc-300">
+          <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-0.5 accent-sky-500" />
+          <span>I checked the official AniList page and confirm its anime title and release year match this entry.</span>
+        </label>
+        <button type="submit" disabled={busy || !value.trim() || !confirmed} className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-500/20 disabled:opacity-60">
+          {busy ? 'Saving link…' : currentLinkedId ? 'Update AniList link' : 'Confirm & link ID'}
         </button>
       </form>
       {currentLinkedId !== null && <p className="mt-2 text-[11px] text-emerald-300">Currently linked: AniList #{currentLinkedId}</p>}
       {message && <p className="mt-2 text-[11px] text-emerald-300">{message}</p>}
       {error && <p className="mt-2 text-[11px] text-rose-300">{error}</p>}
+      <p className="mt-2 text-[10px] text-amber-300/80">Manual confirmation is not an automated AniList verification. Check the ID carefully before saving.</p>
     </section>
   );
 }

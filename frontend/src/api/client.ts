@@ -162,9 +162,9 @@ export const api = {
         method: 'POST',
         headers: adminHeaders(),
       }),
-    linkAniList: (id: number, anilistId: number) =>
-      request<{ anime: AnimeRecord }>(`/api/admin/anime/${id}/link-anilist`, {
-        method: 'POST', body: JSON.stringify({ anilistId }), headers: adminHeaders(),
+    linkAniList: (id: number, anilistId: number, confirmMatch: true) =>
+      request<{ anime: AnimeRecord; linkVerification: 'admin-confirmed' }>(`/api/admin/anime/${id}/link-anilist`, {
+        method: 'POST', body: JSON.stringify({ anilistId, confirmMatch }), headers: adminHeaders(),
       }),
     addEpisode: (animeId: number, episode: AdminEpisodePayload) =>
       request<{ episode: { id: number } }>(`/api/admin/anime/${animeId}/episodes`, {
