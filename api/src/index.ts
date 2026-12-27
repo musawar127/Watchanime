@@ -14,6 +14,8 @@ import { createRepositories } from './db/repositories';
 import { parseAllowedHosts } from './lib/embed-url';
 import { FixedWindowRateLimiter } from './lib/rate-limit';
 import { GraphqlAniListService } from './services/anilist';
+import { KitsuAnimeService } from './services/kitsu';
+import { ResilientAnimeService } from './services/resilient-anime';
 import { createCache } from './services/cache';
 import { runScheduledSync } from './sync/connector';
 
@@ -43,7 +45,10 @@ let cachedApp: Hono | null = null;
 function getApp(env: Env): Hono {
   if (cachedApp) return cachedApp;
   const db = createD1Db(env.DB);
-  const anilist = new GraphqlAniListService(createCache('anilist'));
+  const anilist = new ResilientAnimeService(
+    new GraphqlAniListService(createCache('anilist')),
+    new KitsuAnimeService(createCache('kitsu')),
+  );
   const deps: AppDeps = {
     db,
     repos: createRepositories(db),
