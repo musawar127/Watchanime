@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, SectionHeading } from '../components/States';
 import { genreSlug } from '../lib/genres';
 import { EPISODE_TYPE_LABELS, formatEpisodeNumber, statusBadgeClass, statusLabel, truncate } from '../lib/format';
 import type { EpisodeSummary } from '../lib/types';
+import { recordWatchHistory } from '../lib/watch-history';
 
 function EpisodeListRow({ episode, isCurrent }: { episode: EpisodeSummary; isCurrent: boolean }) {
   return (
@@ -45,6 +46,18 @@ export default function WatchPage() {
   }, [episodeId]);
 
   const data = state.data;
+
+  useEffect(() => {
+    if (!data) return;
+    recordWatchHistory({
+      episodeId: data.episode.id,
+      animeSlug: data.anime.slug,
+      animeTitle: data.anime.title,
+      animePoster: data.anime.poster,
+      episodeNumber: data.episode.episodeNumber,
+      episodeTitle: data.episode.title,
+    });
+  }, [data]);
   const sources = useMemo(() => data?.sources ?? [], [data]);
   const activeSource =
     sources.find((source) => source.id === activeSourceId) ?? sources[0] ?? null;

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { useApi } from '../hooks/useApi';
@@ -8,6 +9,7 @@ import { EmptyState, ErrorState, SectionHeading } from '../components/States';
 import { ANILIST_GENRES, genreSlug } from '../lib/genres';
 import { formatEpisodeNumber, statusBadgeClass, statusLabel, truncate } from '../lib/format';
 import type { AniListAnime, EpisodeFeedItem } from '../lib/types';
+import { getWatchHistory, type WatchHistoryItem } from '../lib/watch-history';
 
 function Hero({ anime }: { anime: AniListAnime }) {
   return (
@@ -118,6 +120,11 @@ export default function HomePage() {
   const trending = useApi(() => api.trending(), []);
   const popular = useApi(() => api.popular(), []);
   const latest = useApi(() => api.latestEpisodes(), []);
+  const [watchHistory, setWatchHistory] = useState<WatchHistoryItem[]>([]);
+
+  useEffect(() => {
+    setWatchHistory(getWatchHistory());
+  }, []);
 
   const hero = trending.data?.anime[0];
   const trendingRest = trending.data?.anime.slice(1) ?? [];
@@ -152,6 +159,31 @@ export default function HomePage() {
           )
         )}
       </div>
+
+      {watchHistory.length > 0 && (
+        <section className="mb-7">
+          <SectionHeading title="Continue watching" />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {watchHistory.slice(0, 6).map((item) => (
+              <Link
+                key={item.episodeId}
+                to={`/watch/${item.episodeId}`}
+                className="group flex items-center gap-3 rounded-xl border border-zinc-800/70 bg-zinc-900/50 p-3 transition hover:border-violet-500/40"
+              >
+                <div className="h-20 w-14 shrink-0 overflow-hidden rounded-lg bg-zinc-800">
+                  {item.animePoster ? <img src={item.animePoster} alt={item.animeTitle} className="h-full w-full object-cover" loading="lazy" /> : null}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="line-clamp-2 text-sm font-semibold text-zinc-100 group-hover:text-violet-300">{item.animeTitle}</p>
+                  <p className="mt-1 text-xs text-violet-400">Episode {formatEpisodeNumber(item.episodeNumber)}</p>
+                  {item.episodeTitle ? <p className="mt-1 truncate text-[11px] text-zinc-500">{item.episodeTitle}</p> : null}
+                  <p className="mt-2 text-[11px] font-semibold text-zinc-400">Resume episode →</p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <SectionHeading title="Latest episodes" />
       {latest.loading ? (
