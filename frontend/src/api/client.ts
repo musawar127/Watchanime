@@ -11,6 +11,7 @@
 import { getAdminToken } from '../lib/admin-auth';
 import type {
   AdminAnimeDetailResponse,
+  AiringScheduleItem,
   AdminAnimeListResponse,
   AdminEpisodePayload,
   AdminLoginResponse,
@@ -101,6 +102,12 @@ export const api = {
   trending: () => request<{ anime: SearchResponse['anime'] }>('/api/anime/trending'),
   popular: () => request<{ anime: SearchResponse['anime'] }>('/api/anime/popular'),
   latestEpisodes: () => request<{ episodes: EpisodeFeedItem[] }>('/api/episodes/recent?limit=12'),
+  airingSchedule: (from?: number, to?: number) => {
+    const params = new URLSearchParams();
+    if (from !== undefined) params.set('from', String(from));
+    if (to !== undefined) params.set('to', String(to));
+    return request<{ items: AiringScheduleItem[]; from: number; to: number; provider: string }>(`/api/airing?${params.toString()}`);
+  },
   search: (q: string, page = 1) =>
     request<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}&page=${page}`),
   genres: () => request<GenresResponse>('/api/genres'),

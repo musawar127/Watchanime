@@ -63,6 +63,7 @@ export function Navbar() {
         <nav className="ml-auto hidden items-center gap-5 text-sm font-medium text-zinc-400 lg:flex">
           <Link to="/" className="transition hover:text-zinc-100">Home</Link>
           <Link to="/watchlist" className="transition hover:text-zinc-100">Watchlist</Link>
+          <Link to="/schedule" className="transition hover:text-zinc-100">Schedule</Link>
           <div className="group relative">
             <button
               type="button"
@@ -129,9 +130,11 @@ export function Navbar() {
             />
           </form>
           <div className="flex items-center justify-between">
-            <Link to="/" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-zinc-300">
-              Home
-            </Link>
+            <div className="flex items-center gap-4">
+              <Link to="/" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-zinc-300">Home</Link>
+              <Link to="/watchlist" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-zinc-300">Watchlist</Link>
+              <Link to="/schedule" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-zinc-300">Schedule</Link>
+            </div>
             <Link
               to="/admin"
               onClick={() => setMobileOpen(false)}

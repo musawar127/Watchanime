@@ -2,7 +2,7 @@
  * Keep AniList as the canonical metadata source, with Kitsu as a discovery
  * fallback for trending, popular and search when AniList is unavailable.
  */
-import type { AniListAnime, AniListService, EpisodeCatalogItem } from './anilist';
+import type { AiringScheduleItem, AniListAnime, AniListService, EpisodeCatalogItem } from './anilist';
 import { KitsuAnimeService } from './kitsu';
 
 export class ResilientAnimeService implements AniListService {
@@ -101,6 +101,12 @@ export class ResilientAnimeService implements AniListService {
       }
     }
     return [];
+  }
+
+  async airingSchedule(from: number, to: number, perPage = 50): Promise<AiringScheduleItem[]> {
+    if (!this.primary.airingSchedule) return [];
+    try { return await this.primary.airingSchedule(from, to, perPage); }
+    catch { return []; }
   }
 
   async bestTitleMatch(term: string): Promise<AniListAnime | null> {

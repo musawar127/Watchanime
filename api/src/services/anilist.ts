@@ -59,6 +59,19 @@ const QUERIES = {
   byId: `query Details($id: Int!) {
     Media(id: $id, type: ANIME) { ${MEDIA_FIELDS} }
   }`,
+  airing: `query Airing($from: Int!, $to: Int!, $perPage: Int) {
+    Page(page: 1, perPage: $perPage) {
+      airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME) {
+        airingAt
+        episode
+        media {
+          id
+          title { romaji english native }
+          coverImage { extraLarge large }
+        }
+      }
+    }
+  }`,
 };
 
 export interface AniListAnime {
@@ -76,6 +89,15 @@ export interface AniListAnime {
   episodesPlanned: number | null;
   format: string | null;
   popularity: number | null;
+}
+
+export interface AiringScheduleItem {
+  anilistId: number;
+  title: string;
+  slug: string;
+  poster: string;
+  episode: number;
+  airingAt: number;
 }
 
 export interface EpisodeCatalogItem {
@@ -97,6 +119,8 @@ export interface AniListService {
   bestTitleMatch(term: string): Promise<AniListAnime | null>;
   /** Optional episode metadata catalogue; it never includes video URLs. */
   episodeCatalog?(anime: AniListAnime): Promise<EpisodeCatalogItem[]>;
+  /** Official airing schedule metadata; never includes video URLs. */
+  airingSchedule?(from: number, to: number, perPage?: number): Promise<AiringScheduleItem[]>;
 }
 
 interface RawMedia {
@@ -332,6 +356,33 @@ export class GraphqlAniListService implements AniListService {
     const mapped = mapAniListMedia(media);
     await this.cache.set(`id:${anilistId}`, mapped, 3600);
     return mapped;
+  }
+
+  async airingSchedule(from: number, to: number, perPage = 50): Promise<AiringScheduleItem[]> {
+    const safeFrom = Math.max(0, Math.trunc(from));
+    const safeTo = Math.max(safeFrom + 1, Math.trunc(to));
+    const size = Math.min(50, Math.max(1, Math.trunc(perPage)));
+    return this.cached(`airing:${safeFrom}:${safeTo}:${size}`, 300, async () => {
+      const data = await this.gql<{
+        Page: { airingSchedules: Array<{
+          airingAt: number;
+          episode: number;
+          media: RawMedia | null;
+        }> | null };
+      }>(QUERIES.airing, { from: safeFrom, to: safeTo, perPage: size });
+      return (data.Page?.airingSchedules ?? []).flatMap((entry) => {
+        if (!entry.media) return [];
+        const anime = mapAniListMedia(entry.media);
+        return [{
+          anilistId: anime.anilistId,
+          title: anime.title,
+          slug: anime.slug,
+          poster: anime.poster,
+          episode: entry.episode,
+          airingAt: entry.airingAt,
+        }];
+      });
+    });
   }
 
   async bestTitleMatch(term: string): Promise<AniListAnime | null> {
