@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useApi } from '../hooks/useApi';
@@ -83,6 +83,10 @@ export default function AnimeDetailsPage() {
   const state = useApi(() => api.anime(slug ?? ''), [slug]);
   const [expanded, setExpanded] = useState(false);
   const [saved, setSaved] = useState(() => isInWatchlist(slug ?? ''));
+
+  useEffect(() => {
+    setSaved(isInWatchlist(slug ?? ''));
+  }, [slug]);
 
   const data = state.data;
 
