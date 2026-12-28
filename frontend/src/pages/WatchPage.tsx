@@ -39,6 +39,7 @@ export default function WatchPage() {
   const { episodeId } = useParams<{ episodeId: string }>();
   const state = useApi(() => api.episode(episodeId ?? ''), [episodeId]);
   const [activeSourceId, setActiveSourceId] = useState<number | null>(null);
+  const [theaterMode, setTheaterMode] = useState(false);
 
   // Reset the chosen source whenever the route changes.
   useEffect(() => {
@@ -87,7 +88,7 @@ export default function WatchPage() {
 
   if (state.loading) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-6">
+      <div className={`mx-auto ${theaterMode ? "max-w-screen-2xl" : "max-w-6xl"} px-4 py-6 transition-[max-width] duration-300`}>
         <div className="aspect-video w-full animate-pulse rounded-xl bg-zinc-900/70" />
         <div className="mt-4 h-6 w-1/2 animate-pulse rounded bg-zinc-900/70" />
         <div className="mt-6 h-24 w-full animate-pulse rounded bg-zinc-900/70" />
@@ -121,7 +122,15 @@ export default function WatchPage() {
             {episode.seasonNumber !== 1 ? ` · Season ${episode.seasonNumber}` : ''}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={theaterMode}
+            onClick={() => setTheaterMode((current) => !current)}
+            className={`rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${theaterMode ? 'border-violet-500/60 bg-violet-500/15 text-violet-200' : 'border-zinc-700 bg-zinc-900/70 text-zinc-300 hover:border-violet-500/50'}`}
+          >
+            {theaterMode ? 'Exit theater mode' : 'Theater mode'}
+          </button>
           <Link
             to={prevId ? `/watch/${prevId}` : '#'}
             aria-disabled={!prevId}
