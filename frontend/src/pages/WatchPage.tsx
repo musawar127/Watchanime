@@ -40,6 +40,7 @@ export default function WatchPage() {
   const state = useApi(() => api.episode(episodeId ?? ''), [episodeId]);
   const [activeSourceId, setActiveSourceId] = useState<number | null>(null);
   const [theaterMode, setTheaterMode] = useState(false);
+  const [episodeSearch, setEpisodeSearch] = useState('');
 
   // Reset the chosen source whenever the route changes.
   useEffect(() => {
@@ -129,6 +130,13 @@ export default function WatchPage() {
   if (!data) return null;
 
   const { anime, episode, prevId, nextId, episodes } = data;
+  const normalizedEpisodeSearch = episodeSearch.trim().toLowerCase();
+  const filteredEpisodes = normalizedEpisodeSearch
+    ? episodes.filter((item) =>
+        String(item.episodeNumber).includes(normalizedEpisodeSearch) ||
+        (item.title ?? '').toLowerCase().includes(normalizedEpisodeSearch),
+      )
+    : episodes;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
@@ -288,11 +296,30 @@ export default function WatchPage() {
         }
       />
       {episodes.length > 0 ? (
-        <div className="grid gap-2 lg:grid-cols-2">
-          {episodes.map((item) => (
-            <EpisodeListRow key={item.id} episode={item} isCurrent={item.id === episode.id} />
-          ))}
-        </div>
+        <>
+          {episodes.length > 12 ? (
+            <div className="mb-3">
+              <label htmlFor="episode-search" className="sr-only">Search episodes</label>
+              <input
+                id="episode-search"
+                type="search"
+                value={episodeSearch}
+                onChange={(event) => setEpisodeSearch(event.target.value)}
+                placeholder="Search episode number or title..."
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900/60 px-4 py-3 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-500 focus:border-violet-500/60"
+              />
+            </div>
+          ) : null}
+          {filteredEpisodes.length > 0 ? (
+            <div className="grid gap-2 lg:grid-cols-2">
+              {filteredEpisodes.map((item) => (
+                <EpisodeListRow key={item.id} episode={item} isCurrent={item.id === episode.id} />
+              ))}
+            </div>
+          ) : (
+            <EmptyState title="No matching episodes" message="Try another episode number or title." />
+          )}
+        </>
       ) : (
         <EmptyState title="No other episodes" message="This is the only episode in the library so far." />
       )}
