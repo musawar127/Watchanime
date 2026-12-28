@@ -37,6 +37,15 @@ export interface AniListAnime {
   popularity: number | null;
 }
 
+export interface AiringScheduleItem {
+  anilistId: number;
+  title: string;
+  slug: string;
+  poster: string;
+  episode: number;
+  airingAt: number;
+}
+
 export interface EpisodeCatalogItem {
   externalId: string;
   episodeNumber: number;
