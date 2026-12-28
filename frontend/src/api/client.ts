@@ -129,6 +129,9 @@ export const api = {
       }),
     me: () => request<{ user: AdminUser }>('/api/admin/me', { headers: adminHeaders() }),
     stats: () => request<AdminStats>('/api/admin/stats', { headers: adminHeaders() }),
+    runBulkCatalogueSync: () => request<{ queued: boolean; message: string }>('/api/admin/sync/bulk', {
+      method: 'POST', headers: adminHeaders(),
+    }),
     listAnime: (q = '', page = 1, perPage = 20) =>
       request<AdminAnimeListResponse>(
         `/api/admin/anime?q=${encodeURIComponent(q)}&page=${page}&perPage=${perPage}`,

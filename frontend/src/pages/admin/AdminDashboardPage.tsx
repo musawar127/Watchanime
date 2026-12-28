@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/client';
 import { useApi } from '../../hooks/useApi';
@@ -19,6 +20,23 @@ function StatCard({ label, value, icon }: { label: string; value: string; icon: 
 
 export default function AdminDashboardPage() {
   const state = useApi(() => api.admin.stats(), []);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState('');
+  const [syncError, setSyncError] = useState('');
+
+  async function runBulkSync() {
+    setSyncing(true);
+    setSyncMessage('');
+    setSyncError('');
+    try {
+      const result = await api.admin.runBulkCatalogueSync();
+      setSyncMessage(result.message + ' Check the Worker logs and refresh stats after it completes.');
+    } catch (error) {
+      setSyncError(error instanceof Error ? error.message : 'Could not start bulk sync.');
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   if (state.loading) {
     return (
@@ -53,6 +71,14 @@ export default function AdminDashboardPage() {
       <div className="rounded-xl border border-zinc-800/60 bg-zinc-900/40 p-5">
         <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Quick actions</p>
         <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={runBulkSync}
+            disabled={syncing}
+            className="rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
+          >
+            {syncing ? 'Starting bulk sync…' : 'Run bulk catalogue sync'}
+          </button>
           <Link
             to="/admin/import"
             className="rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-semibold text-white transition hover:opacity-90"
@@ -74,13 +100,15 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
-      <div className="rounded-xl border border-amber-900/40 bg-amber-950/10 p-5">
-        <p className="text-xs font-semibold uppercase tracking-wider text-amber-500/80">Phase 1 note</p>
-        <p className="mt-2 max-w-2xl text-xs leading-relaxed text-amber-200/70">
-          The Cron Trigger is registered and the source connector interface is implemented, but{' '}
-          <strong>no connector is enabled</strong> — automatic episode synchronization is intentionally
-          off until a real authorized connector is implemented and tested. See{' '}
-          <code className="rounded bg-zinc-900 px-1.5 py-0.5 text-[11px]">api/src/sync/connector.ts</code>.
+      {syncMessage && <p role="status" className="text-xs text-emerald-300">{syncMessage}</p>}
+      {syncError && <p role="alert" className="text-xs text-rose-300">{syncError}</p>}
+
+      <div className="rounded-xl border border-zinc-800/60 bg-zinc-900/40 p-5">
+        <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Automatic sync</p>
+        <p className="mt-2 max-w-2xl text-xs leading-relaxed text-zinc-400">
+          The six-hour scheduled sync maps Kitsu records to AniList only through exact provider mappings,
+          backfills available episode metadata, and creates configured embed candidates. Use the bulk action
+          above to start the same idempotent process immediately. Provider playback still requires a separate check.
         </p>
       </div>
     </div>

@@ -54,6 +54,7 @@ function getApp(env: Env): Hono {
     db,
     repos: createRepositories(db),
     anilist: createAnimeService(),
+    triggerCatalogueSync: () => runScheduledSync(env, createAnimeService()),
     config: {
       jwtSecret: env.ADMIN_JWT_SECRET,
       setupKey: env.ADMIN_SETUP_KEY ?? null,

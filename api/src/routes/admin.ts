@@ -122,6 +122,18 @@ export function adminRoutes(deps: AppDeps): Hono {
     }),
   );
 
+  authed.post('/sync/bulk', (c) => {
+    if (!deps.triggerCatalogueSync) {
+      throw new AppError(503, 'INTERNAL', 'Bulk catalogue sync is unavailable');
+    }
+    c.executionCtx.waitUntil(
+      deps.triggerCatalogueSync().catch((error) => {
+        console.error('[admin] bulk catalogue sync failed', error);
+      }),
+    );
+    return c.json({ queued: true, message: 'Bulk catalogue sync started in the background.' }, 202);
+  });
+
   authed.get('/anime', async (c) => {
     const q = (c.req.query('q') ?? '').slice(0, 100);
     const page = numberParam(c.req.query('page'), { min: 1, max: 500, fallback: 1 });

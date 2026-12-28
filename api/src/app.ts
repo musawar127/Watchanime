@@ -26,6 +26,8 @@ export interface AppDeps {
   db: Db;
   repos: Repositories;
   anilist: AniListService;
+  /** Starts the same idempotent catalogue/mapping/episode/embed sync as the cron trigger. */
+  triggerCatalogueSync?: () => Promise<void>;
   config: AppConfig;
   limiters: {
     api: FixedWindowRateLimiter;
