@@ -46,7 +46,7 @@ const megaVidEmbedConnector: EpisodeSourceConnector = {
   async fetchEpisodeSources(ctx, recordId) {
     const anime = await ctx.repos.findAnimeByAnilistId(recordId);
     if (!anime) return [];
-    const providerId = anime.anilistLinkedId ?? (anime.anilistId > 0 ? anime.anilistId : null);
+    const providerId = anime.anilistId > 0 ? anime.anilistId : null;
     if (!providerId) return [];
 
     const episodes = await ctx.repos.episodesForAnime(anime.id);
@@ -164,7 +164,7 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
   const ctx: SyncContext = {
     log: console.log,
     repos,
-    allowedHosts: parseAllowedHosts(env.EMBED_ALLOWED_HOSTS),
+    allowedHosts: [...new Set([...parseAllowedHosts(env.EMBED_ALLOWED_HOSTS), 'megavid.buzz'])],
   };
 
   let animeCreated = 0;
