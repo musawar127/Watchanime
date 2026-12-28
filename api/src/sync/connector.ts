@@ -186,12 +186,6 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
         if (!imported) continue;
         if (imported.created) animeCreated += 1;
 
-        // Bound episode lookups so the scheduled Worker stays within execution limits.
-        if (episodeLookups < 8 && animeService.episodeCatalog) {
-          episodeLookups += 1;
-          const episodeItems = await animeService.episodeCatalog(item);
-          episodesCreated += await importEpisodeMetadata(repos, imported.animeId, episodeItems);
-        }
       } catch (error) {
         catalogueErrors += 1;
         console.error('[sync] catalogue item failed (' + item.anilistId + ')', error);
@@ -200,6 +194,54 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
   } catch (error) {
     catalogueErrors += 1;
     console.error('[sync] metadata catalogue fetch failed', error);
+  }
+
+  // Process a rotating slice of the entire saved library on every six-hour run.
+  // This avoids repeatedly checking the same first few catalogue entries forever.
+  if (animeService.episodeCatalog) {
+    const batchSize = 12;
+    try {
+      const librarySummary = await repos.listAnime({ q: '', page: 1, perPage: 1 });
+      const batchCount = Math.max(1, Math.ceil(librarySummary.total / batchSize));
+      const sixHourSlot = Math.floor(Date.now() / (6 * 60 * 60 * 1000));
+      const batchPage = (sixHourSlot % batchCount) + 1;
+      const batch = await repos.listAnime({ q: '', page: batchPage, perPage: batchSize });
+
+      for (const record of batch.items) {
+        try {
+          // Reuse the stored record as a metadata lookup hint. For AniList IDs,
+          // ResilientAnimeService searches Kitsu by exact title aliases; Kitsu
+          // records use their native negative-ID mapping and need no title guess.
+          const lookup: AniListAnime = {
+            anilistId: record.anilistId,
+            slug: record.slug,
+            title: record.title,
+            altTitles: { romaji: null, english: null, native: null },
+            description: record.description,
+            poster: record.poster,
+            banner: record.banner,
+            genres: record.genres,
+            releaseYear: record.releaseYear,
+            status: record.status,
+            averageScore: null,
+            episodesPlanned: null,
+            format: null,
+            popularity: null,
+          };
+          const episodeItems = await animeService.episodeCatalog(lookup);
+          episodeLookups += 1;
+          episodesCreated += await importEpisodeMetadata(repos, record.id, episodeItems);
+        } catch (error) {
+          catalogueErrors += 1;
+          console.error('[sync] episode catalogue failed (' + record.anilistId + ')', error);
+        }
+      }
+      console.log('[sync] episode catalogue batch ' + batchPage + '/' + batchCount +
+        ' checked ' + batch.items.length + ' saved anime');
+    } catch (error) {
+      catalogueErrors += 1;
+      console.error('[sync] episode catalogue batch failed', error);
+    }
   }
 
   let sourcesImported = 0;
