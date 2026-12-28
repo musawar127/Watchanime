@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useApi } from '../hooks/useApi';
@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, SectionHeading } from '../components/States';
 import { genreSlug } from '../lib/genres';
 import { EPISODE_TYPE_LABELS, formatEpisodeNumber, statusBadgeClass, statusLabel, truncate } from '../lib/format';
 import type { EpisodeCatalogItem, EpisodeSummary } from '../lib/types';
+import { isInWatchlist, toggleWatchlist } from '../lib/watchlist';
 
 function Banner({ image, fallbackTitle }: { image: string; fallbackTitle: string }) {
   if (image) {
@@ -81,6 +82,11 @@ export default function AnimeDetailsPage() {
   const { slug } = useParams<{ slug: string }>();
   const state = useApi(() => api.anime(slug ?? ''), [slug]);
   const [expanded, setExpanded] = useState(false);
+  const [saved, setSaved] = useState(() => isInWatchlist(slug ?? ''));
+
+  useEffect(() => {
+    setSaved(isInWatchlist(slug ?? ''));
+  }, [slug]);
 
   const data = state.data;
 
@@ -168,7 +174,17 @@ export default function AnimeDetailsPage() {
         </div>
 
         <div className="min-w-0 flex-1 pb-2">
-          <h1 className="text-2xl font-extrabold tracking-tight text-zinc-50 md:text-3xl">{title}</h1>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-2xl font-extrabold tracking-tight text-zinc-50 md:text-3xl">{title}</h1>
+            <button
+              type="button"
+              onClick={() => setSaved(toggleWatchlist({ slug: data.anime.slug, title, poster, banner, year: releaseYear }))}
+              aria-pressed={saved}
+              className={`rounded-lg border px-4 py-2 text-xs font-semibold transition ${saved ? 'border-violet-500/50 bg-violet-500/10 text-violet-200' : 'border-zinc-700 bg-zinc-900/60 text-zinc-300 hover:border-violet-500/50'}`}
+            >
+              {saved ? '♥ Saved to watchlist' : '♡ Add to watchlist'}
+            </button>
+          </div>
           {altTitles?.romaji && altTitles.romaji !== title && (
             <p className="mt-1 text-sm text-zinc-400">{altTitles.romaji}</p>
           )}

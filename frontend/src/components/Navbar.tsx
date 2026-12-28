@@ -62,6 +62,7 @@ export function Navbar() {
 
         <nav className="ml-auto hidden items-center gap-5 text-sm font-medium text-zinc-400 lg:flex">
           <Link to="/" className="transition hover:text-zinc-100">Home</Link>
+          <Link to="/watchlist" className="transition hover:text-zinc-100">Watchlist</Link>
           <div className="group relative">
             <button
               type="button"

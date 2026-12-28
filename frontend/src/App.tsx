@@ -10,6 +10,7 @@ const WatchPage = lazy(() => import('./pages/WatchPage'));
 const EmbedTestPage = lazy(() => import('./pages/EmbedTestPage'));
 const SearchPage = lazy(() => import('./pages/SearchPage'));
 const GenrePage = lazy(() => import('./pages/GenrePage'));
+const WatchlistPage = lazy(() => import('./pages/WatchlistPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const AdminLoginPage = lazy(() => import('./pages/admin/AdminLoginPage'));
 const AdminSetupPage = lazy(() => import('./pages/admin/AdminSetupPage'));
@@ -59,6 +60,7 @@ export default function App() {
           <Route path="embed-test" element={<EmbedTestPage />} />
           <Route path="search" element={<SearchPage />} />
           <Route path="genre/:genre" element={<GenrePage />} />
+          <Route path="watchlist" element={<WatchlistPage />} />
           <Route path="admin/login" element={<AdminLoginPage />} />
           <Route path="admin/setup" element={<AdminSetupPage />} />
           <Route path="admin" element={<AdminLayout />}>
