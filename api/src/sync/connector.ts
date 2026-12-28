@@ -239,9 +239,10 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
       }
     }
 
-    // Process a rotating slice of the entire saved library on every six-hour run.
-    // This avoids repeatedly checking the same first few catalogue entries forever.
-    const batchSize = 12;
+    // Backfill the complete saved library each six-hour run. The importer is idempotent:
+    // existing episodes are preserved and only missing records/titles are added.
+    // Keep a ceiling so unusually large libraries do not create an unbounded run.
+    const batchSize = 30;
     try {
       const librarySummary = await repos.listAnime({ q: '', page: 1, perPage: 1 });
       const batchCount = Math.max(1, Math.ceil(librarySummary.total / batchSize));
