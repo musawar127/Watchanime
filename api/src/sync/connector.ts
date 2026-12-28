@@ -1,8 +1,7 @@
 /**
  * Scheduled catalogue synchronization.
- * Metadata and episode names come from AniList/Kitsu APIs. This does not
- * discover video files or hidden streams. Video embeds remain a separate
- * integration and must be explicitly authorized and tested.
+ * Metadata and episode names come from AniList/Kitsu APIs. Video sources are
+ * generated only from a configured provider's documented embed URL pattern.
  */
 import { createD1Db } from '../db/d1';
 import { createRepositories, type Repositories } from '../db/repositories';
@@ -33,8 +32,41 @@ export interface EpisodeSourceConnector {
   fetchEpisodeSources(ctx: SyncContext, anilistId: number): Promise<EpisodeSourceCandidate[]>;
 }
 
-// No streaming-source connector is enabled until its provider authorization and integration are tested.
-export const connectorRegistry: EpisodeSourceConnector[] = [];
+/**
+ * MegaVid uses the URL shape explicitly supplied and tested by the site owner:
+ * https://megavid.buzz/ani/{AniList ID}/{episode}/sub
+ *
+ * This only creates iframe/embed candidates; it does not inspect, extract, or
+ * proxy the provider's underlying video stream. Provider availability can vary.
+ */
+const megaVidEmbedConnector: EpisodeSourceConnector = {
+  id: 'megavid-embed-pattern',
+  displayName: 'MegaVid episode embeds',
+  enabled: true,
+  async fetchEpisodeSources(ctx, recordId) {
+    const anime = await ctx.repos.findAnimeByAnilistId(recordId);
+    if (!anime) return [];
+    const providerId = anime.anilistId > 0 ? anime.anilistId : null;
+    if (!providerId) return [];
+
+    const episodes = await ctx.repos.episodesForAnime(anime.id);
+    return episodes
+      .filter((episode) => episode.episodeType === 'EPISODE' && episode.episodeNumber >= 1)
+      .slice(0, 150)
+      .map((episode) => ({
+        anilistId: providerId,
+        seasonNumber: episode.seasonNumber,
+        episodeNumber: episode.episodeNumber,
+        episodeType: episode.episodeType,
+        title: episode.title,
+        providerName: 'MegaVid',
+        embedUrl: `https://megavid.buzz/ani/${providerId}/${episode.episodeNumber}/sub`,
+      }));
+  },
+};
+
+// Connectors are automatically run by the scheduled six-hour sync.
+export const connectorRegistry: EpisodeSourceConnector[] = [megaVidEmbedConnector];
 
 export interface SyncEnv {
   DB: Parameters<typeof createD1Db>[0];
@@ -123,8 +155,8 @@ async function applyCandidate(
 }
 
 /**
- * Runs every six hours: imports up to 30 trending/popular catalogue records,
- * fills available episode metadata, then runs enabled authorized embed connectors.
+ * Runs every six hours: imports trending/popular catalogue records, fills
+ * available episode metadata, then automatically applies enabled embed patterns.
  */
 export async function runScheduledSync(env: SyncEnv, animeService: AniListService): Promise<void> {
   const startedAt = new Date().toISOString();
@@ -132,7 +164,7 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
   const ctx: SyncContext = {
     log: console.log,
     repos,
-    allowedHosts: parseAllowedHosts(env.EMBED_ALLOWED_HOSTS),
+    allowedHosts: [...new Set([...parseAllowedHosts(env.EMBED_ALLOWED_HOSTS), 'megavid.buzz'])],
   };
 
   let animeCreated = 0;
@@ -176,7 +208,7 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
   const enabled = connectorRegistry.filter((connector) => connector.enabled);
   for (const connector of enabled) {
     try {
-      console.log('[sync] running authorized source connector ' + connector.id);
+      console.log('[sync] running automatic embed connector ' + connector.id);
       const library = await repos.listAnime({ q: '', page: 1, perPage: 500 });
       for (const anime of library.items) {
         const candidates = await connector.fetchEpisodeSources(ctx, anime.anilistId);
