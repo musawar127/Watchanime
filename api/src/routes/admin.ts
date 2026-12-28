@@ -124,7 +124,7 @@ export function adminRoutes(deps: AppDeps): Hono {
 
   authed.post('/sync/bulk', (c) => {
     if (!deps.triggerCatalogueSync) {
-      throw new AppError(503, 'SYNC_UNAVAILABLE', 'Bulk catalogue sync is unavailable');
+      throw new AppError(503, 'INTERNAL', 'Bulk catalogue sync is unavailable');
     }
     c.executionCtx.waitUntil(
       deps.triggerCatalogueSync().catch((error) => {
