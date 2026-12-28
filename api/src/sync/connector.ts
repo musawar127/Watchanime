@@ -33,6 +33,29 @@ export interface EpisodeSourceConnector {
 }
 
 /**
+ * Resolve a Kitsu record through Kitsu's own cross-reference graph.
+ * Only a single distinct externalSite=anilist/anime ID is accepted.
+ * Title similarity is deliberately not used to assign provider IDs.
+ */
+async function resolveKitsuAniListId(kitsuId: number): Promise<number | null> {
+  const id = Math.abs(Math.trunc(kitsuId));
+  if (!Number.isSafeInteger(id) || id < 1) return null;
+  const response = await fetch(`https://kitsu.io/api/edge/anime/${id}/mappings`, {
+    headers: { accept: 'application/vnd.api+json', 'user-agent': 'Watchanime/1.0 (metadata cross-reference)' },
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error('Kitsu mapping endpoint returned HTTP ' + response.status);
+  const payload = await response.json() as {
+    data?: Array<{ attributes?: { externalSite?: string | null; externalId?: string | null } }>;
+  };
+  const ids = [...new Set((payload.data ?? [])
+    .filter((mapping) => mapping.attributes?.externalSite === 'anilist/anime')
+    .map((mapping) => Number(mapping.attributes?.externalId))
+    .filter((value) => Number.isSafeInteger(value) && value > 0))];
+  return ids.length === 1 ? ids[0] : null;
+}
+
+/**
  * MegaVid uses the URL shape explicitly supplied and tested by the site owner:
  * https://megavid.buzz/ani/{AniList ID}/{episode}/sub
  *
@@ -46,7 +69,7 @@ const megaVidEmbedConnector: EpisodeSourceConnector = {
   async fetchEpisodeSources(ctx, recordId) {
     const anime = await ctx.repos.findAnimeByAnilistId(recordId);
     if (!anime) return [];
-    const providerId = anime.anilistId > 0 ? anime.anilistId : null;
+    const providerId = anime.anilistLinkedId ?? (anime.anilistId > 0 ? anime.anilistId : null);
     if (!providerId) return [];
 
     const episodes = await ctx.repos.episodesForAnime(anime.id);
@@ -100,6 +123,12 @@ async function importAnimeMetadata(
 ): Promise<{ animeId: number; created: boolean } | null> {
   const existing = await repos.findAnimeByAnilistId(anime.anilistId);
   if (existing) return { animeId: existing.id, created: false };
+
+  // If this AniList ID already belongs to a Kitsu-backed row, reuse that row.
+  if (anime.anilistId > 0) {
+    const linked = await repos.findAnimeByAniListLinkId(anime.anilistId);
+    if (linked) return { animeId: linked.id, created: false };
+  }
 
   // Avoid unique-slug collisions between aliases/sequels; never overwrite an existing record.
   if (await repos.findAnimeBySlug(anime.slug)) return null;
@@ -156,7 +185,8 @@ async function applyCandidate(
     ctx.log('[sync] rejected candidate from ' + candidate.providerName + ': ' + validation.reason);
     return 'rejected';
   }
-  const anime = await ctx.repos.findAnimeByAnilistId(candidate.anilistId);
+  const anime = await ctx.repos.findAnimeByAnilistId(candidate.anilistId)
+    ?? await ctx.repos.findAnimeByAniListLinkId(candidate.anilistId);
   if (!anime) return 'skipped';
   const existing = await ctx.repos.findEpisodeDuplicate(
     anime.id, candidate.seasonNumber, candidate.episodeNumber, candidate.episodeType,
@@ -177,7 +207,8 @@ async function applyCandidate(
 
 /**
  * Runs every six hours: imports trending/popular catalogue records, fills
- * available episode metadata, then automatically applies enabled embed patterns.
+ * available episode metadata, maps Kitsu IDs to AniList IDs using Kitsu's
+ * authoritative cross-reference endpoint, then applies enabled embed patterns.
  */
 export async function runScheduledSync(env: SyncEnv, animeService: AniListService): Promise<void> {
   const startedAt = new Date().toISOString();
@@ -192,6 +223,9 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
   let episodesCreated = 0;
   let episodeLookups = 0;
   let catalogueErrors = 0;
+  let idMappingLookups = 0;
+  let idsLinked = 0;
+  let idMappingConflicts = 0;
   const newlyImportedIds: number[] = [];
 
   try {
@@ -219,6 +253,36 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
   } catch (error) {
     catalogueErrors += 1;
     console.error('[sync] metadata catalogue fetch failed', error);
+  }
+
+  // Map saved Kitsu records through Kitsu's explicit AniList cross-reference.
+  // Never guess from title alone, and never overwrite the original Kitsu ID.
+  try {
+    const library = await repos.listAnime({ q: '', page: 1, perPage: 500 });
+    for (const record of library.items) {
+      if (record.metadataSource !== 'kitsu' || record.anilistId >= 0 || record.anilistLinkedId !== null) continue;
+      try {
+        const mappedId = await resolveKitsuAniListId(Math.abs(record.anilistId));
+        idMappingLookups += 1;
+        if (!mappedId) continue;
+        const linkedOwner = await repos.findAnimeByAniListLinkId(mappedId);
+        const canonicalRecord = await repos.findAnimeByAnilistId(mappedId);
+        if ((linkedOwner && linkedOwner.id !== record.id) || (canonicalRecord && canonicalRecord.id !== record.id)) {
+          idMappingConflicts += 1;
+          console.warn('[sync] AniList mapping conflict; left unlinked', record.title, mappedId);
+          continue;
+        }
+        await repos.linkAnimeToAniList(record.id, mappedId);
+        idsLinked += 1;
+        console.log('[sync] linked Kitsu anime ID ' + Math.abs(record.anilistId) + ' to AniList ID ' + mappedId);
+      } catch (error) {
+        catalogueErrors += 1;
+        console.error('[sync] Kitsu ID mapping failed (' + record.anilistId + ')', error);
+      }
+    }
+  } catch (error) {
+    catalogueErrors += 1;
+    console.error('[sync] Kitsu ID mapping library scan failed', error);
   }
 
   // Newly discovered anime get episode metadata immediately (up to four per run).
@@ -294,6 +358,7 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
   console.log(
     '[sync] ' + startedAt + ' complete: animeCreated=' + animeCreated +
     ' episodesCreated=' + episodesCreated + ' episodeLookups=' + episodeLookups + ' catalogueErrors=' + catalogueErrors +
+    ' idMappingLookups=' + idMappingLookups + ' idsLinked=' + idsLinked + ' idMappingConflicts=' + idMappingConflicts +
     ' sourceConnectors=' + enabled.length + ' sourcesImported=' + sourcesImported +
     ' sourcesSkipped=' + sourcesSkipped + ' sourcesRejected=' + sourcesRejected,
   );
