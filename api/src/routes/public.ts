@@ -80,6 +80,18 @@ export function publicRoutes(deps: AppDeps): Hono {
     return c.json({ anime: await anilist.popular(perPage) });
   });
 
+
+  pub.get('/airing', async (c) => {
+    const now = Math.floor(Date.now() / 1000);
+    const from = numberParam(c.req.query('from'), { min: 0, max: 4_102_444_800, fallback: now });
+    const to = numberParam(c.req.query('to'), { min: from + 1, max: 4_102_444_800, fallback: from + 7 * 24 * 60 * 60 });
+    if (to <= from || to - from > 30 * 24 * 60 * 60) {
+      throw badRequest('Airing schedule window must be between 1 minute and 30 days');
+    }
+    const items = await anilist.airingSchedule?.(from, to, 50) ?? [];
+    return c.json({ items, from, to, provider: 'AniList' });
+  });
+
   pub.get('/episodes/recent', async (c) => {
     const limit = numberParam(c.req.query('limit'), { min: 1, max: 24, fallback: 12 });
     return c.json({ episodes: await repos.recentEpisodes(limit) });
