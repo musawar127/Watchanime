@@ -106,7 +106,7 @@ export const api = {
     const params = new URLSearchParams();
     if (from !== undefined) params.set('from', String(from));
     if (to !== undefined) params.set('to', String(to));
-    return request<{ items: AiringScheduleItem[]; from: number; to: number; provider: string }>(`/api/airing?${params.toString()}");
+    return request<{ items: AiringScheduleItem[]; from: number; to: number; provider: string }>(`/api/airing?${params.toString()}`);
   },
   search: (q: string, page = 1) =>
     request<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}&page=${page}`),
