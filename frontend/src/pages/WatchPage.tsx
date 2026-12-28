@@ -48,6 +48,28 @@ export default function WatchPage() {
 
   const data = state.data;
 
+  // Remember the viewer's preferred provider across episodes on this browser.
+  useEffect(() => {
+    if (!data) return;
+    try {
+      const preferredProvider = window.localStorage.getItem('watchanime:preferred-player:v1');
+      if (!preferredProvider) return;
+      const matchingSource = data.sources.find((source) => source.providerName === preferredProvider);
+      if (matchingSource) setActiveSourceId(matchingSource.id);
+    } catch {
+      // Storage may be unavailable in private or restricted browsing modes.
+    }
+  }, [data]);
+
+  const chooseSource = (sourceId: number, providerName: string) => {
+    setActiveSourceId(sourceId);
+    try {
+      window.localStorage.setItem('watchanime:preferred-player:v1', providerName);
+    } catch {
+      // Source selection still works for this episode if storage is unavailable.
+    }
+  };
+
   useEffect(() => {
     if (!data) return;
     recordWatchHistory({
@@ -198,7 +220,7 @@ export default function WatchPage() {
               <button
                 key={source.id}
                 type="button"
-                onClick={() => setActiveSourceId(source.id)}
+                onClick={() => chooseSource(source.id, source.providerName)}
                 className={`rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition ${
                   isActive
                     ? 'border-violet-500 bg-violet-500/15 text-violet-200'
