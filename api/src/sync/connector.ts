@@ -73,6 +73,27 @@ export interface SyncEnv {
   EMBED_ALLOWED_HOSTS?: string;
 }
 
+function storedAnimeLookup(
+  record: NonNullable<Awaited<ReturnType<Repositories['findAnimeById']>>>,
+): AniListAnime {
+  return {
+    anilistId: record.anilistId,
+    slug: record.slug,
+    title: record.title,
+    altTitles: { romaji: null, english: null, native: null },
+    description: record.description,
+    poster: record.poster,
+    banner: record.banner,
+    genres: record.genres,
+    releaseYear: record.releaseYear,
+    status: record.status,
+    averageScore: null,
+    episodesPlanned: null,
+    format: null,
+    popularity: null,
+  };
+}
+
 async function importAnimeMetadata(
   repos: Repositories,
   anime: AniListAnime,
@@ -171,6 +192,7 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
   let episodesCreated = 0;
   let episodeLookups = 0;
   let catalogueErrors = 0;
+  const newlyImportedIds: number[] = [];
 
   try {
     const [trending, popular] = await Promise.all([
@@ -184,14 +206,11 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
       try {
         const imported = await importAnimeMetadata(repos, item);
         if (!imported) continue;
-        if (imported.created) animeCreated += 1;
-
-        // Bound episode lookups so the scheduled Worker stays within execution limits.
-        if (episodeLookups < 8 && animeService.episodeCatalog) {
-          episodeLookups += 1;
-          const episodeItems = await animeService.episodeCatalog(item);
-          episodesCreated += await importEpisodeMetadata(repos, imported.animeId, episodeItems);
+        if (imported.created) {
+          animeCreated += 1;
+          newlyImportedIds.push(imported.animeId);
         }
+
       } catch (error) {
         catalogueErrors += 1;
         console.error('[sync] catalogue item failed (' + item.anilistId + ')', error);
@@ -200,6 +219,53 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
   } catch (error) {
     catalogueErrors += 1;
     console.error('[sync] metadata catalogue fetch failed', error);
+  }
+
+  // Newly discovered anime get episode metadata immediately (up to four per run).
+  // The remaining budget rotates through the saved library so older entries are not starved.
+  if (animeService.episodeCatalog) {
+    const processedAnimeIds = new Set<number>();
+    for (const animeId of newlyImportedIds.slice(0, 4)) {
+      try {
+        const record = await repos.findAnimeById(animeId);
+        if (!record) continue;
+        const episodeItems = await animeService.episodeCatalog(storedAnimeLookup(record));
+        episodeLookups += 1;
+        episodesCreated += await importEpisodeMetadata(repos, record.id, episodeItems);
+        processedAnimeIds.add(record.id);
+      } catch (error) {
+        catalogueErrors += 1;
+        console.error('[sync] new anime episode catalogue failed (' + animeId + ')', error);
+      }
+    }
+
+    // Process a rotating slice of the entire saved library on every six-hour run.
+    // This avoids repeatedly checking the same first few catalogue entries forever.
+    const batchSize = 12;
+    try {
+      const librarySummary = await repos.listAnime({ q: '', page: 1, perPage: 1 });
+      const batchCount = Math.max(1, Math.ceil(librarySummary.total / batchSize));
+      const sixHourSlot = Math.floor(Date.now() / (6 * 60 * 60 * 1000));
+      const batchPage = (sixHourSlot % batchCount) + 1;
+      const batch = await repos.listAnime({ q: '', page: batchPage, perPage: batchSize });
+
+      for (const record of batch.items) {
+        if (processedAnimeIds.has(record.id)) continue;
+        try {
+          const episodeItems = await animeService.episodeCatalog(storedAnimeLookup(record));
+          episodeLookups += 1;
+          episodesCreated += await importEpisodeMetadata(repos, record.id, episodeItems);
+        } catch (error) {
+          catalogueErrors += 1;
+          console.error('[sync] episode catalogue failed (' + record.anilistId + ')', error);
+        }
+      }
+      console.log('[sync] episode catalogue batch ' + batchPage + '/' + batchCount +
+        ' checked ' + batch.items.length + ' saved anime');
+    } catch (error) {
+      catalogueErrors += 1;
+      console.error('[sync] episode catalogue batch failed', error);
+    }
   }
 
   let sourcesImported = 0;
