@@ -7,6 +7,7 @@ import { PageSpinner } from './components/Skeletons';
 const HomePage = lazy(() => import('./pages/HomePage'));
 const AnimeDetailsPage = lazy(() => import('./pages/AnimeDetailsPage'));
 const WatchPage = lazy(() => import('./pages/WatchPage'));
+const AiringSchedulePage = lazy(() => import('./pages/AiringSchedulePage'));
 const EmbedTestPage = lazy(() => import('./pages/EmbedTestPage'));
 const SearchPage = lazy(() => import('./pages/SearchPage'));
 const GenrePage = lazy(() => import('./pages/GenrePage'));
@@ -57,6 +58,7 @@ export default function App() {
           <Route index element={<HomePage />} />
           <Route path="anime/:slug" element={<AnimeDetailsPage />} />
           <Route path="watch/:episodeId" element={<WatchPage />} />
+          <Route path="schedule" element={<AiringSchedulePage />} />
           <Route path="embed-test" element={<EmbedTestPage />} />
           <Route path="search" element={<SearchPage />} />
           <Route path="genre/:genre" element={<GenrePage />} />
