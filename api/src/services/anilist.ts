@@ -59,6 +59,19 @@ const QUERIES = {
   byId: `query Details($id: Int!) {
     Media(id: $id, type: ANIME) { ${MEDIA_FIELDS} }
   }`,
+  airing: `query Airing($from: Int!, $to: Int!, $perPage: Int) {
+    Page(page: 1, perPage: $perPage) {
+      airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME) {
+        airingAt
+        episode
+        media {
+          id
+          title { romaji english native }
+          coverImage { extraLarge large }
+        }
+      }
+    }
+  }`,
 };
 
 export interface AniListAnime {
