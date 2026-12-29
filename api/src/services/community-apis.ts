@@ -214,7 +214,7 @@ export async function identifyAnimeFromImageUrl(
   const hostname = parsed.hostname.toLowerCase();
   // Trace Moe fetches this URL on our behalf. Accept DNS hostnames only: rejecting
   // IP literals avoids IPv4/IPv6 private, loopback, link-local and mapped-address tricks.
-  const isIpLiteral = hostname.includes(':') || /^\\d+(?:\\.\\d+){0,3}$/.test(hostname);
+  const isIpLiteral = hostname.includes(':') || /^\d+(?:\.\d+){0,3}$/.test(hostname);
   const isLocalName = hostname === 'localhost' || hostname.endsWith('.localhost') ||
     hostname.endsWith('.local') || hostname.endsWith('.internal');
   if (imageUrl.length > 2048 || parsed.protocol !== 'https:' || parsed.username || parsed.password ||
