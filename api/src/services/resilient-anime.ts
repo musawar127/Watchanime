@@ -70,7 +70,26 @@ export class ResilientAnimeService implements AniListService {
   async episodeCatalog(anime: AniListAnime): Promise<EpisodeCatalogItem[]> {
     // Kitsu discovery records carry a negative ID to distinguish them from AniList IDs.
     if (anime.anilistId < 0) {
-      return this.fallback.episodes(Math.abs(anime.anilistId));
+      const kitsuId = Math.abs(anime.anilistId);
+      const catalog = await this.fallback.episodes(kitsuId);
+      if (catalog.length > 0) return catalog;
+
+      // Some Kitsu records expose an episodeCount but have no episode resources.
+      // Preserve the episode list instead of leaving the anime with zero rows;
+      // these entries are numbered placeholders, not claimed episode titles.
+      const metadata = await this.fallback.byId(kitsuId);
+      const planned = metadata?.episodesPlanned ?? 0;
+      if (!Number.isFinite(planned) || planned < 1) return [];
+      const count = Math.min(Math.trunc(planned), 150);
+      return Array.from({ length: count }, (_, index) => ({
+        externalId: `kitsu-${kitsuId}-planned-${index + 1}`,
+        episodeNumber: index + 1,
+        seasonNumber: 1,
+        title: `Episode ${index + 1}`,
+        airDate: null,
+        length: null,
+        thumbnail: null,
+      }));
     }
 
     const normalize = (value: string | null | undefined): string =>
