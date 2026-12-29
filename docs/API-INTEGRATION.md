@@ -1,46 +1,61 @@
-# External API Integration Plan
+# Watchanime API integrations
 
-This document records the API inventory supplied for Watchanime and the safe integration boundary for each service.
+This document is the implementation and readiness ledger for the API inventory supplied for Watchanime.
 
-## Canonical identity and duplicate prevention
+## Active runtime integrations
 
-- AniList remains the canonical anime record ID where an exact provider mapping exists.
-- Kitsu remains the current fallback; its negative IDs are legacy internal identifiers and must not be treated as universal provider IDs.
-- Before importing any additional provider record, resolve its external ID to an existing AniList ID using an authoritative mapping endpoint. If no authoritative mapping exists, compare normalized title aliases AND release year; ambiguous matches are review-only and must never auto-merge.
-- Store provider identifiers in a dedicated mapping table with a unique constraint on (provider, external_id), and a unique canonical mapping per provider/anime. Do not encode multiple providers into the current `anime.anilist_id` column.
-- Episode identity remains (anime_id, season_number, episode_number, episode_type). Upserts may fill empty metadata but must not create a second episode for the same identity.
-- Metadata, images, quotes, news, manga, and video embeds are separate data classes. No metadata API response may be converted into a video URL.
-
-## API inventory
-
-| API | Intended role | Integration rule |
+| API | Current use | Runtime route / behavior |
 |---|---|---|
-| AniAPI | Anime metadata, tracker integrations | Optional adapter; requires OAuth and endpoint/terms review. “Streaming” in a directory listing is not proof of a usable or authorized embed source. |
-| AniDB | Detailed anime metadata | Optional adapter; implement only with documented client/auth requirements and rate limits. |
-| AniList | Canonical anime metadata, airing schedule | Existing primary provider. |
-| AnimeChan | Quotes | Optional supplementary quote endpoint; never creates anime/episode rows. |
-| AnimeFacts | Facts | Optional supplementary fact endpoint; never creates anime/episode rows. |
-| Anime News Network | Industry news | Separate news feed, not catalogue identity. |
-| Catboy | Neko images/GIFs | Optional image widget only. |
-| Danbooru | Anime artwork search | Optional image search; API key, content-rating and safe-image filtering required. |
-| Jikan | MyAnimeList metadata/episodes | Candidate metadata fallback; map MAL IDs to AniList authoritatively before importing. |
-| Kitsu | Anime and episode metadata | Existing fallback and episode metadata provider. |
-| MangaDex | Manga catalogue | Separate manga domain; do not mix manga chapters with anime episodes. |
-| Mangapi | Manga page translation | Separate opt-in manga utility; validate API availability and terms first. |
-| MyAnimeList | Anime/manga metadata | OAuth integration requires user-owned credentials; no secret may be committed. |
-| NekosBest | Neko images/GIFs | Optional image widget only. |
-| Shikimori | Anime metadata and tracking | Candidate metadata fallback; resolve IDs before importing and respect API limits. |
-| Studio Ghibli | Ghibli film metadata | Optional curated film catalogue; dedupe by external ID and title/year. |
-| Trace Moe | Screenshot-to-anime identification | User-initiated identification tool; never run automatically on user images. |
-| Waifu.im | Anime images | Optional image widget; apply safe-content filtering. |
-| Waifu.pics | Anime images | Optional image widget; apply safe-content filtering. |
+| AniList | Primary canonical anime metadata, search, trending/popular, airing and episode catalogue | Existing catalogue service |
+| Kitsu | Metadata fallback and episode metadata | Existing fallback service; negative internal IDs remain separate from AniList IDs |
+| Shikimori | Additional discovery search and metadata cross-check | `GET /api/extras/shikimori/search?q=...`; results are suggestions only, never auto-imported |
+| Animechan | Random anime quote | `GET /api/extras/quote`; cached for 1 hour because the free tier allows 10 requests/hour/IP |
+| NekosBest | SFW anime-style image | `GET /api/extras/image?provider=nekosbest` |
+| Waifu.im | SFW anime illustration | `GET /api/extras/image?provider=waifuim` |
+| Waifu.pics | SFW anime image | `GET /api/extras/image?provider=waifupics` |
+| Catboy | Image endpoint | `GET /api/extras/image?provider=catboy`; response must contain an HTTPS image URL |
+| MangaDex | Separate manga search (not anime episodes) | `GET /api/extras/manga/search?q=...` |
+| Studio Ghibli API | Ghibli film catalogue | `GET /api/extras/ghibli/films`; kept separate from general anime catalogue |
+| Trace Moe | User-initiated screenshot scene identification | `POST /api/extras/identify` with JSON `{"imageUrl":"https://..." }`; supplied public URL is sent to Trace Moe, never auto-collected |
+| Anime News Network | News RSS feed | `GET /api/extras/news`; returns article titles, links and dates, not copied article bodies |
 
-## Credentials and rollout
+All supplementary endpoints are separate from anime/episode rows. They do not create playable sources.
 
-The following integrations require credentials or additional account setup before they can be enabled: AniAPI OAuth, AniDB client/auth details, Danbooru API key, and MyAnimeList OAuth. Keep all credentials in Cloudflare Worker secrets, never in source files or frontend bundles.
+## Duplicate prevention and identity policy
 
-Public/no-auth services still require endpoint verification, response validation, caching, rate limiting, attribution/terms review, and automated tests before production activation. A provider being listed in a public API directory does not guarantee uptime, unrestricted use, or rights to redistribute its content.
+- AniList remains the canonical identity where an exact AniList ID is known.
+- Kitsu legacy rows use negative IDs and are never treated as AniList IDs.
+- Migration `0004_external_provider_ids.sql` adds `anime_external_ids`, unique on (provider, external_id) and (anime_id, provider).
+- Repository helpers `findAnimeByExternalId` and `attachAnimeExternalId` reject conflicting ownership. They are intended for verified ID mappings only.
+- Do not auto-merge records by fuzzy title similarity. Title + year can produce a review suggestion, not an identity assertion.
+- Episode identity remains (anime_id, season_number, episode_number, episode_type); metadata import must update/fill the existing episode rather than create another.
+- Manga chapters, quotes, images, news and Trace Moe results are separate content types and must never be inserted as anime episodes.
 
-## Current implementation snapshot
+## APIs that are not enabled yet
 
-At the time this document was added, runtime catalogue discovery uses AniList with Kitsu fallback. Other APIs listed above are inventoried here but are not represented as active integrations until their adapters, deduplication tests, and runtime health checks are implemented. MegaVid is a separately configured embed-pattern connector and is not an anime metadata API.
+| API | Reason / next requirement |
+|---|---|
+| AniAPI | OAuth app credentials and current documented endpoint/terms verification required. Its directory label “streaming” is not evidence of authorized playable embed URLs. |
+| AniDB | Client identification/authentication and current API usage review required. |
+| MyAnimeList | OAuth app credentials required; never store user passwords. |
+| Danbooru | API key/account policy and safe-content filtering required before enabling artwork search. |
+| AnimeFacts | The supplied directory entry does not provide a sufficiently verified, maintained endpoint contract; do not guess one. |
+| Mangapi | Endpoint contract and terms need verification; MangaDex is the active manga catalogue adapter. |
+| Jikan | Public Jikan API is discontinued as of October 2026; do not deploy against the retired public endpoint. |
+| Waifu image APIs | Only the image endpoints above are enabled. No adult/NSFW category is exposed. |
+
+## Credentials
+
+Credentials for AniAPI, AniDB, MyAnimeList and Danbooru must be provided by the project owner and stored as Cloudflare Worker secrets. Never commit credentials or expose them to browser bundles. OAuth integrations must use the provider's documented consent flow.
+
+## Limits and operational notes
+
+- Shikimori requires a descriptive User-Agent, attribution links, and no more than 5 requests/second and 90/minute; search results include the provider URL.
+- Animechan's free tier is limited to 10 requests/hour/IP, so random quotes are cached for an hour.
+- Public APIs can change, rate-limit or go offline. Endpoint errors should not break the core catalogue.
+- All API output is treated as untrusted data, validated before response, and cached where practical.
+- SFW image adapters reject non-HTTPS image URLs. Trace Moe is called only on an explicit user request.
+
+## Current video-source boundary
+
+Video embeds are a separate provider integration. Metadata, image, quote, news, manga and scene-identification APIs never create video-source records. A video source may be attached only through a separately authorized and tested embed provider. No DRM, access-control, or protected-stream bypass is implemented.
