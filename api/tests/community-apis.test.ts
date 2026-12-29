@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MemoryTtlCache } from '../src/services/cache';
-import { identifyAnimeFromImageUrl, listAnimeFactTitles, listAnimeFacts, randomAnimeQuote, randomCommunityImage, searchMangaDex, searchShikimori } from '../src/services/community-apis';
+import { identifyAnimeFromImageUrl, listAnimeFactTitles, listAnimeFacts, searchDanbooruSafe, randomAnimeQuote, randomCommunityImage, searchMangaDex, searchShikimori } from '../src/services/community-apis';
 
 describe('community API adapters', () => {
   it('maps Shikimori titles without importing or guessing canonical IDs', async () => {
@@ -112,6 +112,28 @@ describe('community API adapters', () => {
     expect(facts).toEqual([{ id: 1, fact: 'Fact one' }, { id: 2, fact: 'Fact two' }]);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     await expect(listAnimeFacts('../bleach', cache, fetchImpl)).rejects.toThrow('Invalid AnimeFacts anime name');
+  });
+
+
+
+  it('only returns unique General-rated Danbooru posts with HTTPS images', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify([
+      { id: 11, rating: 'g', large_file_url: 'https://cdn.example/11.jpg', tag_string: 'anime girl blue_hair', score: 7 },
+      { id: 11, rating: 'g', file_url: 'https://cdn.example/duplicate.jpg' },
+      { id: 12, rating: 's', file_url: 'https://cdn.example/sensitive.jpg' },
+      { id: 13, rating: 'g', file_url: 'http://cdn.example/insecure.jpg' },
+    ]), { status: 200 })) as unknown as typeof fetch;
+    const results = await searchDanbooruSafe('blue hair', new MemoryTtlCache(), fetchImpl);
+    expect(results).toEqual([{
+      id: 11,
+      imageUrl: 'https://cdn.example/11.jpg',
+      postUrl: 'https://danbooru.donmai.us/posts/11',
+      tags: ['anime', 'girl', 'blue_hair'],
+      score: 7,
+      provider: 'Danbooru',
+    }]);
+    const requestedUrl = new URL(String(fetchImpl.mock.calls[0][0]));
+    expect(requestedUrl.searchParams.get('tags')).toBe('rating:g blue hair');
   });
 
 
