@@ -123,3 +123,149 @@ export async function randomCommunityImage(
     return { url: candidate, provider: selected };
   });
 }
+
+export interface MangaDexResult {
+  id: string;
+  title: string;
+  description: string;
+  cover: string | null;
+  url: string;
+  provider: 'MangaDex';
+}
+
+export async function searchMangaDex(
+  query: string,
+  cache: TtlCache,
+  fetchImpl: typeof fetch = fetch,
+): Promise<MangaDexResult[]> {
+  const term = query.trim().slice(0, 80);
+  if (term.length < 2) return [];
+  return cached(cache, 'mangadex:search:' + term.toLowerCase(), 900, async () => {
+    const url = 'https://api.mangadex.org/manga?title=' + encodeURIComponent(term) +
+      '&limit=10&includes[]=cover_art&order[relevance]=desc';
+    const payload = await getJson(url, fetchImpl) as {
+      data?: Array<{
+        id?: string;
+        attributes?: { title?: Record<string, string>; description?: Record<string, string> };
+        relationships?: Array<{ type?: string; attributes?: { fileName?: string } }>;
+      }>;
+    };
+    const seen = new Set<string>();
+    return (payload.data ?? []).flatMap((item) => {
+      if (!item.id || seen.has(item.id)) return [];
+      seen.add(item.id);
+      const titleMap = item.attributes?.title ?? {};
+      const title = titleMap.en || titleMap['ja-ro'] || Object.values(titleMap)[0] || 'Untitled manga';
+      const coverFile = item.relationships?.find((rel) => rel.type === 'cover_art')?.attributes?.fileName;
+      return [{
+        id: item.id,
+        title,
+        description: (item.attributes?.description?.en ?? '').slice(0, 1200),
+        cover: coverFile ? 'https://uploads.mangadex.org/covers/' + item.id + '/' + encodeURIComponent(coverFile) + '.256.jpg' : null,
+        url: 'https://mangadex.org/title/' + item.id,
+        provider: 'MangaDex' as const,
+      }];
+    });
+  });
+}
+
+export interface GhibliFilm {
+  id: string;
+  title: string;
+  originalTitle: string;
+  description: string;
+  releaseDate: string | null;
+  image: string | null;
+  provider: 'Studio Ghibli API';
+}
+
+export async function listGhibliFilms(
+  cache: TtlCache,
+  fetchImpl: typeof fetch = fetch,
+): Promise<GhibliFilm[]> {
+  return cached(cache, 'ghibli:films', 21600, async () => {
+    const payload = await getJson('https://ghibliapi.vercel.app/films', fetchImpl) as Array<{
+      id?: string; title?: string; original_title?: string; description?: string;
+      release_date?: string; image?: string;
+    }>;
+    const seen = new Set<string>();
+    return (Array.isArray(payload) ? payload : []).flatMap((film) => {
+      if (!film.id || !film.title || seen.has(film.id)) return [];
+      seen.add(film.id);
+      return [{
+        id: film.id,
+        title: film.title,
+        originalTitle: film.original_title ?? '',
+        description: (film.description ?? '').slice(0, 1800),
+        releaseDate: film.release_date ?? null,
+        image: film.image?.startsWith('https://') ? film.image : null,
+        provider: 'Studio Ghibli API' as const,
+      }];
+    });
+  });
+}
+
+export async function identifyAnimeFromImageUrl(
+  imageUrl: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<unknown> {
+  let parsed: URL;
+  try { parsed = new URL(imageUrl); } catch { throw new Error('A valid public image URL is required'); }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password ||
+      !parsed.hostname || parsed.hostname === 'localhost' || parsed.hostname.endsWith('.local') ||
+      /^(127\\.|10\\.|192\\.168\\.|169\\.254\\.)/.test(parsed.hostname)) {
+    throw new Error('Only public HTTPS image URLs are accepted');
+  }
+  const endpoint = 'https://api.trace.moe/search?anilistInfo&url=' + encodeURIComponent(parsed.toString());
+  const payload = await getJson(endpoint, fetchImpl) as { result?: Array<{
+    anilist?: number; filename?: string; episode?: number | string; similarity?: number;
+    from?: number; to?: number; video?: string; image?: string;
+  }> };
+  return (payload.result ?? []).slice(0, 5).map((item) => ({
+    anilistId: item.anilist ?? null,
+    filename: item.filename ?? null,
+    episode: item.episode ?? null,
+    similarity: item.similarity ?? null,
+    from: item.from ?? null,
+    to: item.to ?? null,
+    previewVideo: item.video?.startsWith('https://') ? item.video : null,
+    previewImage: item.image?.startsWith('https://') ? item.image : null,
+    provider: 'Trace Moe',
+  }));
+}
+
+export interface AnimeNewsItem {
+  title: string;
+  url: string;
+  publishedAt: string | null;
+  provider: 'Anime News Network';
+}
+
+function decodeXml(value: string): string {
+  return value.replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')
+    .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/<[^>]*>/g, '').trim();
+}
+
+export async function latestAnimeNews(
+  cache: TtlCache,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AnimeNewsItem[]> {
+  return cached(cache, 'ann:news', 900, async () => {
+    const response = await fetchImpl('https://www.animenewsnetwork.com/news/rss.xml?ann-edition=us', {
+      headers: { accept: 'application/rss+xml, application/xml, text/xml', 'user-agent': APP_AGENT },
+    });
+    if (!response.ok) throw new Error('Anime News Network RSS returned HTTP ' + response.status);
+    const xml = await response.text();
+    return [...xml.matchAll(/<item>([\\s\\S]*?)<\\/item>/gi)].slice(0, 20).flatMap((match) => {
+      const item = match[1] ?? '';
+      const field = (name: string) => item.match(new RegExp('<' + name + '>([\\s\\S]*?)<\\/' + name + '>', 'i'))?.[1] ?? '';
+      const title = decodeXml(field('title'));
+      const url = decodeXml(field('link'));
+      const date = decodeXml(field('pubDate'));
+      if (!title || !/^https:\\/\\/www\\.animenewsnetwork\\.com\\//i.test(url)) return [];
+      return [{ title: title.slice(0, 240), url, publishedAt: date || null, provider: 'Anime News Network' as const }];
+    });
+  });
+}
