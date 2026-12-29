@@ -15,9 +15,9 @@ binding = "DB"
 database_name = "watchanime"
 database_id = "6ebf91c0-3164-4f91-be27-19a531358723"
 
-# Automatic catalogue and episode metadata refresh every six hours.
+# Automatic catalogue and episode metadata refresh every three hours.
 [triggers]
-crons = ["0 */6 * * *"]
+crons = ["0 */3 * * *"]
 
 [observability]
 enabled = true
