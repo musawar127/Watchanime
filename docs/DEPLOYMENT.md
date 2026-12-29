@@ -67,7 +67,7 @@ curl https://watchanime-api.<your-subdomain>.workers.dev/api/health
 # {"ok":true,"db":true}
 ```
 
-The cron trigger is registered automatically from `wrangler.toml` (`0 */6 * * *`). In Phase 1 it is a **no-op** that only logs — the connector registry is intentionally empty.
+The cron trigger is registered automatically from `wrangler.toml` (`0 */6 * * *`). The current scheduled worker runs the idempotent catalogue sync: it imports up to 30 unique trending/popular records per run, resolves Kitsu-to-AniList IDs only through Kitsu's explicit mapping endpoint, imports episode metadata for new records, and rotates through the saved library in batches of 30 to backfill missing episode numbers/titles. It then runs enabled embed-pattern connectors. The currently registered MegaVid connector generates the supplied URL shape (`https://megavid.buzz/ani/{AniList ID}/{episode}/sub`) for existing episode records and saves it only if it passes the host allowlist. This is URL-pattern generation, **not provider-side episode discovery or a playback guarantee**; availability must be tested on the provider/player page. Existing anime, episodes, and sources are preserved; duplicate imports are skipped.
 
 ## 5. Build the frontend
 
@@ -114,9 +114,10 @@ When using Option B, the `frontend/public/_redirects` file is published automati
 2. `https://<your-pages-url>/anime/<slug-of-a-trending-anime>` — metadata page renders (not yet imported ⇒ "no episodes" empty state).
 3. `https://<your-pages-url>/sitemap.xml` — proxy returns the XML from the worker.
 4. `https://<your-pages-url>/admin/setup` — create the first admin (needs `ADMIN_SETUP_KEY`).
-5. Admin → Import an anime → add an episode → add an allowlisted embed source.
-6. Public site → open the anime → open the episode → the iframe player renders from the chosen source, and source switching does not reload the page.
-7. `npx wrangler tail` (from `api/`) — watch requests while clicking around.
+5. Admin → Dashboard → **Run bulk catalogue sync** to start the scheduled metadata/backfill workflow immediately; review Worker logs for its counts/errors. The same workflow repeats every six hours.
+6. Admin → Library → open an anime → **Import available catalogue episodes** to backfill its episode list, or use the MegaVid bulk embed tool to generate embed URLs for an episode range.
+7. Open the public anime/watch page and test an embed. Generated MegaVid URLs are not verified until the provider actually plays that episode.
+8. `npx wrangler tail` (from `api/`) — watch sync summaries and errors while clicking around.
 
 ## 8. Updating
 
