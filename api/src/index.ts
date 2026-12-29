@@ -15,6 +15,7 @@ import { GraphqlAniListService } from './services/anilist';
 import { KitsuAnimeService } from './services/kitsu';
 import { ResilientAnimeService } from './services/resilient-anime';
 import { createCache } from './services/cache';
+import { AnimeChanService } from './services/animechan';
 import { runScheduledSync } from './sync/connector';
 
 export interface Env {
@@ -54,6 +55,7 @@ function getApp(env: Env): Hono {
     db,
     repos: createRepositories(db),
     anilist: createAnimeService(),
+    animeChan: new AnimeChanService(createCache('animechan')),
     triggerCatalogueSync: () => runScheduledSync(env, createAnimeService()),
     config: {
       jwtSecret: env.ADMIN_JWT_SECRET,
