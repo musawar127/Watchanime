@@ -117,12 +117,13 @@ describe('community API adapters', () => {
 
 
   it('only returns unique General-rated Danbooru posts with HTTPS images', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify([
+    const mockedFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify([
       { id: 11, rating: 'g', large_file_url: 'https://cdn.example/11.jpg', tag_string: 'anime girl blue_hair', score: 7 },
       { id: 11, rating: 'g', file_url: 'https://cdn.example/duplicate.jpg' },
       { id: 12, rating: 's', file_url: 'https://cdn.example/sensitive.jpg' },
       { id: 13, rating: 'g', file_url: 'http://cdn.example/insecure.jpg' },
-    ]), { status: 200 })) as unknown as typeof fetch;
+    ]), { status: 200 }));
+    const fetchImpl = mockedFetch as unknown as typeof fetch;
     const results = await searchDanbooruSafe('blue hair', new MemoryTtlCache(), fetchImpl);
     expect(results).toEqual([{
       id: 11,
@@ -132,7 +133,7 @@ describe('community API adapters', () => {
       score: 7,
       provider: 'Danbooru',
     }]);
-    const requestedUrl = new URL(String(fetchImpl.mock.calls[0][0]));
+    const requestedUrl = new URL(String(mockedFetch.mock.calls[0][0]));
     expect(requestedUrl.searchParams.get('tags')).toBe('rating:g blue hair');
   });
 
