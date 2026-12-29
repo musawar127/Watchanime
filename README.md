@@ -29,7 +29,7 @@ Watchanime is an anime **discovery and streaming index** built entirely on Cloud
 - Add / remove episodes; add / deactivate / remove authorized embed sources.
 - Database overview: library stats, anime list with episode and source counts.
 - Refresh anime metadata from AniList (manual metadata synchronization).
-- One-click **Run bulk catalogue sync** from the dashboard, using the same idempotent pipeline as the six-hour Cron Trigger.
+- One-click **Run bulk catalogue sync** from the dashboard, using the same idempotent pipeline as the three-hour Cron Trigger.
 - Scheduled discovery imports up to 30 trending/popular anime per run; Kitsu records are linked to AniList only through explicit Kitsu mapping records.
 - Episode metadata import/backfill from AniList-linked Kitsu catalogue data, with rotating library batches and duplicate protection.
 - MegaVid embed URL-pattern generator for episodes (`https://megavid.buzz/ani/{AniList ID}/{episode}/sub`) and admin bulk attachment. This generates embed candidates from the known pattern; it does **not** establish that a provider hosts each episode or guarantee playback.
