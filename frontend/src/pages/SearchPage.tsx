@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useApi } from '../hooks/useApi';
@@ -16,7 +16,7 @@ export default function SearchPage() {
   const [identifyLoading, setIdentifyLoading] = useState(false);
   const [identifyError, setIdentifyError] = useState<string | null>(null);
   const [identifyResults, setIdentifyResults] = useState<Array<{ anilistId: number | null; title: string | null; episode: number | string | null; similarity: number | null }>>([]);
-  async function identifyScreenshot(event: React.FormEvent<HTMLFormElement>) {
+  async function identifyScreenshot(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIdentifyLoading(true);
     setIdentifyError(null);
