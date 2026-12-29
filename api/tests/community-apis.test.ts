@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MemoryTtlCache } from '../src/services/cache';
-import { identifyAnimeFromImageUrl, randomAnimeQuote, randomCommunityImage, searchMangaDex, searchShikimori } from '../src/services/community-apis';
+import { identifyAnimeFromImageUrl, listAnimeFactTitles, listAnimeFacts, randomAnimeQuote, randomCommunityImage, searchMangaDex, searchShikimori } from '../src/services/community-apis';
 
 describe('community API adapters', () => {
   it('maps Shikimori titles without importing or guessing canonical IDs', async () => {
@@ -81,5 +81,38 @@ describe('community API adapters', () => {
     await expect(identifyAnimeFromImageUrl('https://127.0.0.1/private.jpg', fetchImpl))
       .rejects.toThrow('Only public HTTPS image URLs are accepted');
   });
+
+
+  it('validates, deduplicates and caches AnimeFacts titles and facts', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        success: true,
+        data: [
+          { anime_name: 'bleach', anime_img: 'https://images.example/bleach.jpg' },
+          { anime_name: 'bleach', anime_img: 'https://images.example/duplicate.jpg' },
+          { anime_name: '../invalid', anime_img: 'https://images.example/bad.jpg' },
+        ],
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        success: true,
+        data: [
+          { fact_id: 1, fact: 'Fact one' },
+          { fact_id: 1, fact: 'Duplicate fact' },
+          { fact_id: 2, fact: 'Fact two' },
+        ],
+      }), { status: 200 })) as unknown as typeof fetch;
+    const cache = new MemoryTtlCache();
+    const titles = await listAnimeFactTitles(cache, fetchImpl);
+    const facts = await listAnimeFacts('bleach', cache, fetchImpl);
+    expect(titles).toEqual([{
+      name: 'bleach',
+      image: 'https://images.example/bleach.jpg',
+      provider: 'AnimeFacts',
+    }]);
+    expect(facts).toEqual([{ id: 1, fact: 'Fact one' }, { id: 2, fact: 'Fact two' }]);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    await expect(listAnimeFacts('../bleach', cache, fetchImpl)).rejects.toThrow('Invalid AnimeFacts anime name');
+  });
+
 
 });
