@@ -12,6 +12,25 @@ export default function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const q = searchParams.get('q') ?? '';
   const [input, setInput] = useState(q);
+  const [imageUrl, setImageUrl] = useState('');
+  const [identifyLoading, setIdentifyLoading] = useState(false);
+  const [identifyError, setIdentifyError] = useState<string | null>(null);
+  const [identifyResults, setIdentifyResults] = useState<Array<{ anilistId: number | null; title: string | null; episode: number | string | null; similarity: number | null }>>([]);
+  async function identifyScreenshot(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setIdentifyLoading(true);
+    setIdentifyError(null);
+    setIdentifyResults([]);
+    try {
+      const response = await api.extras.identify(imageUrl.trim());
+      setIdentifyResults(response.results);
+      if (response.results.length === 0) setIdentifyError('No matching scene was found.');
+    } catch (error) {
+      setIdentifyError(error instanceof Error ? error.message : 'Could not identify this screenshot.');
+    } finally {
+      setIdentifyLoading(false);
+    }
+  }
 
   // Debounce the input into the ?q= URL parameter.
   useEffect(() => {
@@ -160,6 +179,32 @@ export default function SearchPage() {
           </section>
         </div>
       ) : null}
+
+      <section className="mt-10 max-w-3xl">
+        <SectionHeading title="Identify anime from a screenshot" />
+        <form onSubmit={identifyScreenshot} className="rounded-xl border border-zinc-800/70 bg-zinc-900/40 p-4">
+          <label htmlFor="trace-image-url" className="mb-2 block text-xs font-medium text-zinc-300">Public screenshot image URL</label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input id="trace-image-url" type="url" required value={imageUrl} onChange={(event) => setImageUrl(event.target.value)} placeholder="https://example.com/anime-screenshot.jpg" className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-zinc-200 outline-none focus:border-violet-500/60" />
+            <button type="submit" disabled={identifyLoading} className="rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-500 disabled:opacity-50">{identifyLoading ? 'Identifying…' : 'Identify scene'}</button>
+          </div>
+          <p className="mt-2 text-[11px] text-zinc-500">The image URL is sent to Trace Moe for matching. Use a public HTTPS image URL; results are suggestions, not playable episode links.</p>
+          {identifyError ? <p className="mt-3 text-xs text-amber-400">{identifyError}</p> : null}
+          {identifyResults.length ? (
+            <div className="mt-4 space-y-2">
+              {identifyResults.map((result, index) => (
+                <div key={`${result.anilistId ?? 'match'}-${index}`} className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 p-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-zinc-100">{result.title || (result.anilistId ? `AniList #${result.anilistId}` : 'Possible anime match')}</p>
+                    <p className="text-[11px] text-zinc-500">{result.episode ? `Episode ${result.episode}` : 'Episode unknown'}</p>
+                  </div>
+                  <span className="shrink-0 text-xs font-semibold text-violet-400">{result.similarity ? `${Math.round(result.similarity * 100)}% match` : 'Match'}</span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </form>
+      </section>
     </div>
   );
 }
