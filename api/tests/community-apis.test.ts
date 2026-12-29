@@ -79,7 +79,16 @@ describe('community API adapters', () => {
       provider: 'Trace Moe',
     });
     await expect(identifyAnimeFromImageUrl('https://127.0.0.1/private.jpg', fetchImpl))
-      .rejects.toThrow('Only public HTTPS image URLs are accepted');
+      .rejects.toThrow('Only public HTTPS image URLs on standard ports are accepted');
+    await expect(identifyAnimeFromImageUrl('https://[::1]/private.jpg', fetchImpl))
+      .rejects.toThrow('Only public HTTPS image URLs on standard ports are accepted');
+    await expect(identifyAnimeFromImageUrl('https://192.168.1.20/private.jpg', fetchImpl))
+      .rejects.toThrow('Only public HTTPS image URLs on standard ports are accepted');
+    await expect(identifyAnimeFromImageUrl('https://images.example:8443/private.jpg', fetchImpl))
+      .rejects.toThrow('Only public HTTPS image URLs on standard ports are accepted');
+    await expect(identifyAnimeFromImageUrl('https://localhost/private.jpg', fetchImpl))
+      .rejects.toThrow('Only public HTTPS image URLs on standard ports are accepted');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
 
