@@ -3,7 +3,7 @@ import type { Context } from 'hono';
 import type { AppDeps } from '../app';
 import type { AniListAnime, EpisodeCatalogItem } from '../services/anilist';
 import { createCache } from '../services/cache';
-import { randomAnimeQuote, randomCommunityImage, searchShikimori } from '../services/community-apis';
+import { identifyAnimeFromImageUrl, latestAnimeNews, listGhibliFilms, randomAnimeQuote, randomCommunityImage, searchMangaDex, searchShikimori } from '../services/community-apis';
 import { ANILIST_GENRES, genreBySlug } from '../lib/genres';
 import { AppError, badRequest, notFound } from '../lib/errors';
 import { numberParam } from '../lib/validation';
@@ -114,6 +114,37 @@ export function publicRoutes(deps: AppDeps): Hono {
     const provider = (c.req.query('provider') ?? 'nekosbest').toLowerCase();
     const image = await randomCommunityImage(provider, communityCache);
     return c.json({ image });
+  });
+
+  pub.get('/extras/manga/search', async (c) => {
+    const q = (c.req.query('q') ?? '').trim().slice(0, 80);
+    if (q.length < 2) throw badRequest('The "q" query parameter requires at least 2 characters');
+    return c.json({ provider: 'MangaDex', results: await searchMangaDex(q, communityCache) });
+  });
+
+  pub.get('/extras/ghibli/films', async (c) => {
+    return c.json({ provider: 'Studio Ghibli API', films: await listGhibliFilms(communityCache) });
+  });
+
+  pub.get('/extras/news', async (c) => {
+    return c.json({ provider: 'Anime News Network', items: await latestAnimeNews(communityCache) });
+  });
+
+  // This is user-initiated only. The supplied public image URL is sent to Trace Moe;
+  // it is never collected from user activity or processed automatically.
+  pub.post('/extras/identify', async (c) => {
+    let body: { imageUrl?: unknown };
+    try { body = await c.req.json<{ imageUrl?: unknown }>(); }
+    catch { throw badRequest('A JSON body containing imageUrl is required'); }
+    if (typeof body.imageUrl !== 'string' || body.imageUrl.length > 2048) {
+      throw badRequest('imageUrl must be a public HTTPS image URL');
+    }
+    try {
+      const results = await identifyAnimeFromImageUrl(body.imageUrl);
+      return c.json({ provider: 'Trace Moe', results });
+    } catch (error) {
+      throw badRequest(error instanceof Error ? error.message : 'Image identification failed');
+    }
   });
 
   pub.get('/episodes/recent', async (c) => {
