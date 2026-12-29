@@ -9,7 +9,7 @@ This document is the implementation and readiness ledger for the API inventory s
 | AniList | Primary canonical anime metadata, search, trending/popular, airing and episode catalogue | Existing catalogue service |
 | Kitsu | Metadata fallback and episode metadata | Existing fallback service; negative internal IDs remain separate from AniList IDs |
 | Shikimori | Additional discovery search and metadata cross-check | `GET /api/extras/shikimori/search?q=...`; results are suggestions only, never auto-imported |
-| Animechan | Random anime quote | `GET /api/extras/quote`; cached for 1 hour because the free tier allows 10 requests/hour/IP |
+| Animechan | Random anime quote | `GET /api/quotes/random` and optional `?anime=`; cached for 15 minutes |
 | NekosBest | SFW anime-style image | `GET /api/extras/image?provider=nekosbest` |
 | Waifu.im | SFW anime illustration | `GET /api/extras/image?provider=waifuim` |
 | Waifu.pics | SFW anime image | `GET /api/extras/image?provider=waifupics` |
@@ -39,7 +39,6 @@ All supplementary endpoints are separate from anime/episode rows. They do not cr
 | AniDB | Client identification/authentication and current API usage review required. |
 | MyAnimeList | OAuth app credentials required; never store user passwords. |
 | Danbooru | API key/account policy and safe-content filtering required before enabling artwork search. |
-| AnimeFacts | The supplied directory entry does not provide a sufficiently verified, maintained endpoint contract; do not guess one. |
 | Mangapi | Endpoint contract and terms need verification; MangaDex is the active manga catalogue adapter. |
 | Jikan | Public Jikan API is discontinued as of October 2026; do not deploy against the retired public endpoint. |
 | Waifu image APIs | Only the image endpoints above are enabled. No adult/NSFW category is exposed. |
