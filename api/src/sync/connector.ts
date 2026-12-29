@@ -88,7 +88,7 @@ const megaVidEmbedConnector: EpisodeSourceConnector = {
   },
 };
 
-// Connectors are automatically run by the scheduled six-hour sync.
+// Connectors are automatically run by the scheduled three-hour sync.
 export const connectorRegistry: EpisodeSourceConnector[] = [megaVidEmbedConnector];
 
 export interface SyncEnv {
@@ -206,7 +206,7 @@ async function applyCandidate(
 }
 
 /**
- * Runs every six hours: imports trending/popular catalogue records, fills
+ * Runs every three hours: imports trending/popular catalogue records, fills
  * available episode metadata, maps Kitsu IDs to AniList IDs using Kitsu's
  * authoritative cross-reference endpoint, then applies enabled embed patterns.
  */
@@ -303,15 +303,15 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
       }
     }
 
-    // Backfill the complete saved library each six-hour run. The importer is idempotent:
+    // Backfill the complete saved library each three-hour run. The importer is idempotent:
     // existing episodes are preserved and only missing records/titles are added.
     // Keep a ceiling so unusually large libraries do not create an unbounded run.
     const batchSize = 30;
     try {
       const librarySummary = await repos.listAnime({ q: '', page: 1, perPage: 1 });
       const batchCount = Math.max(1, Math.ceil(librarySummary.total / batchSize));
-      const sixHourSlot = Math.floor(Date.now() / (6 * 60 * 60 * 1000));
-      const batchPage = (sixHourSlot % batchCount) + 1;
+      const threeHourSlot = Math.floor(Date.now() / (3 * 60 * 60 * 1000));
+      const batchPage = (threeHourSlot % batchCount) + 1;
       const batch = await repos.listAnime({ q: '', page: batchPage, perPage: batchSize });
 
       for (const record of batch.items) {
