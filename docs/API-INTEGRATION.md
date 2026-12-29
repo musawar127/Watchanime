@@ -13,6 +13,7 @@ This document is the implementation and readiness ledger for the API inventory s
 | NekosBest | SFW anime-style image | `GET /api/extras/image?provider=nekosbest` |
 | Waifu.im | SFW anime illustration | `GET /api/extras/image?provider=waifuim` |
 | Waifu.pics | SFW anime image | `GET /api/extras/image?provider=waifupics` |
+| Danbooru | General-rated anime artwork search only | `GET /api/extras/artwork?q=...`; forces `rating:g`, rejects all other ratings and non-HTTPS media; cached 15 minutes |
 | Catboy | Image endpoint | `GET /api/extras/image?provider=catboy`; response must contain an HTTPS image URL |
 | MangaDex | Separate manga search (not anime episodes) | `GET /api/extras/manga/search?q=...` |
 | Studio Ghibli API | Ghibli film catalogue | `GET /api/extras/ghibli/films`; kept separate from general anime catalogue |
@@ -36,9 +37,8 @@ All supplementary endpoints are separate from anime/episode rows. They do not cr
 | API | Reason / next requirement |
 |---|---|
 | AniAPI | OAuth app credentials and current documented endpoint/terms verification required. Its directory label “streaming” is not evidence of authorized playable embed URLs. |
-| AniDB | Client identification/authentication and current API usage review required. |
+| AniDB | HTTP API endpoint is plain HTTP and requires registered client identification; not called from the Worker to avoid sending requests over an unencrypted connection. Revisit only if AniDB offers a supported HTTPS route. |
 | MyAnimeList | OAuth app credentials required; never store user passwords. |
-| Danbooru | API key/account policy and safe-content filtering required before enabling artwork search. |
 | Mangapi | Endpoint contract and terms need verification; MangaDex is the active manga catalogue adapter. |
 | Jikan | Public Jikan API is discontinued as of October 2026; do not deploy against the retired public endpoint. |
 | Waifu image APIs | Only the image endpoints above are enabled. No adult/NSFW category is exposed. |
@@ -50,7 +50,8 @@ Credentials for AniAPI, AniDB, MyAnimeList and Danbooru must be provided by the 
 ## Limits and operational notes
 
 - Shikimori requires a descriptive User-Agent, attribution links, and no more than 5 requests/second and 90/minute; search results include the provider URL.
-- Animechan's free tier is limited to 10 requests/hour/IP, so random quotes are cached for an hour.
+- AnimeChan quote route uses 15-minute cache; the older community quote route is retained for compatibility and caches for 1 hour.
+- Danbooru read requests are kept low-volume and cached; only General (`g`) rating is returned.
 - Public APIs can change, rate-limit or go offline. Endpoint errors should not break the core catalogue.
 - All API output is treated as untrusted data, validated before response, and cached where practical.
 - SFW image adapters reject non-HTTPS image URLs. Trace Moe is called only on an explicit user request.
