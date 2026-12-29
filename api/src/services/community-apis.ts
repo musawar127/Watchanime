@@ -213,7 +213,7 @@ export async function identifyAnimeFromImageUrl(
   try { parsed = new URL(imageUrl); } catch { throw new Error('A valid public image URL is required'); }
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password ||
       !parsed.hostname || parsed.hostname === 'localhost' || parsed.hostname.endsWith('.local') ||
-      /^(127\\.|10\\.|192\\.168\\.|169\\.254\\.)/.test(parsed.hostname)) {
+      /^(127\.|10\.|192\.168\.|169\.254\.)/.test(parsed.hostname)) {
     throw new Error('Only public HTTPS image URLs are accepted');
   }
   const endpoint = 'https://api.trace.moe/search?anilistInfo&url=' + encodeURIComponent(parsed.toString());
@@ -242,7 +242,7 @@ export interface AnimeNewsItem {
 }
 
 function decodeXml(value: string): string {
-  return value.replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')
+  return value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/<[^>]*>/g, '').trim();
@@ -258,13 +258,13 @@ export async function latestAnimeNews(
     });
     if (!response.ok) throw new Error('Anime News Network RSS returned HTTP ' + response.status);
     const xml = await response.text();
-    return [...xml.matchAll(/<item>([\\s\\S]*?)<\\/item>/gi)].slice(0, 20).flatMap((match) => {
+    return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, 20).flatMap((match) => {
       const item = match[1] ?? '';
-      const field = (name: string) => item.match(new RegExp('<' + name + '>([\\s\\S]*?)<\\/' + name + '>', 'i'))?.[1] ?? '';
+      const field = (name: string) => item.match(new RegExp('<' + name + '>([\s\S]*?)<\/' + name + '>', 'i'))?.[1] ?? '';
       const title = decodeXml(field('title'));
       const url = decodeXml(field('link'));
       const date = decodeXml(field('pubDate'));
-      if (!title || !/^https:\\/\\/www\\.animenewsnetwork\\.com\\//i.test(url)) return [];
+      if (!title || !/^https:\/\/www\.animenewsnetwork\.com\//i.test(url)) return [];
       return [{ title: title.slice(0, 240), url, publishedAt: date || null, provider: 'Anime News Network' as const }];
     });
   });
