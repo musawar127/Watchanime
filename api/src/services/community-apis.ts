@@ -338,3 +338,55 @@ export async function listAnimeFacts(
     });
   });
 }
+
+
+export interface DanbooruSafePost {
+  id: number;
+  imageUrl: string;
+  postUrl: string;
+  tags: string[];
+  score: number;
+  provider: 'Danbooru';
+}
+
+export async function searchDanbooruSafe(
+  query: string,
+  cache: TtlCache,
+  fetchImpl: typeof fetch = fetch,
+): Promise<DanbooruSafePost[]> {
+  const term = query.trim().toLowerCase().replace(/[^a-z0-9_ -]/g, '').slice(0, 60);
+  if (!term) return [];
+  return cached(cache, 'danbooru:safe:' + term, 900, async () => {
+    const url = new URL('https://danbooru.donmai.us/posts.json');
+    // Force General-only results; caller cannot override the rating filter.
+    url.searchParams.set('tags', 'rating:g ' + term);
+    url.searchParams.set('limit', '12');
+    const payload = await getJson(url.toString(), fetchImpl) as Array<{
+      id?: number;
+      rating?: string;
+      file_url?: string | null;
+      large_file_url?: string | null;
+      source?: string;
+      tag_string?: string;
+      score?: number;
+    }>;
+    if (!Array.isArray(payload)) throw new Error('Danbooru returned an invalid posts list');
+    const seen = new Set<number>();
+    return payload.flatMap((post) => {
+      const id = Number(post.id);
+      const imageUrl = post.large_file_url || post.file_url || '';
+      // Strict allow-list: only General-rated posts with HTTPS media URLs.
+      if (!Number.isInteger(id) || id < 1 || seen.has(id) || post.rating !== 'g' ||
+          !imageUrl.startsWith('https://')) return [];
+      seen.add(id);
+      return [{
+        id,
+        imageUrl,
+        postUrl: 'https://danbooru.donmai.us/posts/' + id,
+        tags: (post.tag_string ?? '').split(/\s+/).filter(Boolean).slice(0, 40),
+        score: Number.isFinite(post.score) ? Number(post.score) : 0,
+        provider: 'Danbooru' as const,
+      }];
+    });
+  });
+}
