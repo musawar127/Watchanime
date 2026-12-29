@@ -39,13 +39,3 @@ jobs:
 
       - name: Deploy Worker
         run: npx wrangler deploy --config api/wrangler.toml
-
-      # ADMIN_SETUP_KEY is provisioned directly as a Cloudflare Worker secret.
-      # Do not overwrite it from GitHub Actions; it is intentionally not stored
-      # in the repository's Actions secrets.
-      - name: Set Worker JWT secret
-        env:
-          ADMIN_JWT_SECRET: ${{ secrets.ADMIN_JWT_SECRET }}
-        run: |
-          test -n "$ADMIN_JWT_SECRET" || (echo "Missing GitHub Actions secret ADMIN_JWT_SECRET"; exit 1)
-          printf '%s' "$ADMIN_JWT_SECRET" | npx wrangler secret put ADMIN_JWT_SECRET --config api/wrangler.toml
