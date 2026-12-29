@@ -3,7 +3,7 @@ import type { Context } from 'hono';
 import type { AppDeps } from '../app';
 import type { AniListAnime, EpisodeCatalogItem } from '../services/anilist';
 import { createCache } from '../services/cache';
-import { identifyAnimeFromImageUrl, latestAnimeNews, listGhibliFilms, randomAnimeQuote, randomCommunityImage, searchMangaDex, searchShikimori } from '../services/community-apis';
+import { identifyAnimeFromImageUrl, latestAnimeNews, listAnimeFactTitles, listAnimeFacts, listGhibliFilms, randomAnimeQuote, randomCommunityImage, searchMangaDex, searchShikimori } from '../services/community-apis';
 import { ANILIST_GENRES, genreBySlug } from '../lib/genres';
 import { AppError, badRequest, notFound } from '../lib/errors';
 import { numberParam } from '../lib/validation';
@@ -136,6 +136,26 @@ export function publicRoutes(deps: AppDeps): Hono {
     const q = (c.req.query('q') ?? '').trim().slice(0, 80);
     if (q.length < 2) throw badRequest('The "q" query parameter requires at least 2 characters');
     return c.json({ provider: 'MangaDex', results: await searchMangaDex(q, communityCache) });
+  });
+
+  pub.get('/extras/facts/animes', async (c) => {
+    try {
+      return c.json({ provider: 'AnimeFacts', animes: await listAnimeFactTitles(communityCache) });
+    } catch (error) {
+      console.warn('[AnimeFacts] anime list unavailable', error instanceof Error ? error.message : error);
+      return c.json({ error: { code: 'UPSTREAM_ERROR', message: 'Anime facts are temporarily unavailable' } }, 502);
+    }
+  });
+
+  pub.get('/extras/facts/:anime', async (c) => {
+    const anime = (c.req.param('anime') ?? '').trim().toLowerCase();
+    if (!/^[a-z0-9_-]{1,100}$/.test(anime)) throw badRequest('Invalid AnimeFacts anime name');
+    try {
+      return c.json({ provider: 'AnimeFacts', anime, facts: await listAnimeFacts(anime, communityCache) });
+    } catch (error) {
+      console.warn('[AnimeFacts] facts unavailable', error instanceof Error ? error.message : error);
+      return c.json({ error: { code: 'UPSTREAM_ERROR', message: 'Anime facts are temporarily unavailable' } }, 502);
+    }
   });
 
   pub.get('/extras/ghibli/films', async (c) => {
