@@ -263,7 +263,7 @@ export async function latestAnimeNews(
     const xml = await response.text();
     return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, 20).flatMap((match) => {
       const item = match[1] ?? '';
-      const field = (name: string) => item.match(new RegExp('<' + name + '>([\s\S]*?)<\/' + name + '>', 'i'))?.[1] ?? '';
+      const field = (name: string) => item.match(new RegExp('<' + name + '>([\\s\\S]*?)</' + name + '>', 'i'))?.[1] ?? '';
       const title = decodeXml(field('title'));
       const url = decodeXml(field('link'));
       const date = decodeXml(field('pubDate'));
