@@ -83,6 +83,22 @@ export function publicRoutes(deps: AppDeps): Hono {
   });
 
 
+  // Optional quote widget. Quotes are supplemental and never imported as anime records.
+  pub.get('/quotes/random', async (c) => {
+    if (!deps.animeChan) {
+      return c.json({ error: { code: 'PROVIDER_DISABLED', message: 'Anime quotes are temporarily unavailable' } }, 503);
+    }
+    const anime = (c.req.query('anime') ?? '').trim().slice(0, 80);
+    try {
+      const quote = await deps.animeChan.random(anime || undefined);
+      if (!quote) return c.json({ quote: null }, 404);
+      return c.json({ quote, provider: 'AnimeChan' });
+    } catch (error) {
+      console.warn('[AnimeChan] quote request failed', error instanceof Error ? error.message : error);
+      return c.json({ error: { code: 'UPSTREAM_ERROR', message: 'Anime quotes are temporarily unavailable' } }, 502);
+    }
+  });
+
   pub.get('/airing', async (c) => {
     const now = Math.floor(Date.now() / 1000);
     const from = numberParam(c.req.query('from'), { min: 0, max: 4_102_444_800, fallback: now });
