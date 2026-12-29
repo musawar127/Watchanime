@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MemoryTtlCache } from '../src/services/cache';
-import { randomAnimeQuote, randomCommunityImage, searchShikimori } from '../src/services/community-apis';
+import { identifyAnimeFromImageUrl, randomAnimeQuote, randomCommunityImage, searchMangaDex, searchShikimori } from '../src/services/community-apis';
 
 describe('community API adapters', () => {
   it('maps Shikimori titles without importing or guessing canonical IDs', async () => {
@@ -43,4 +43,43 @@ describe('community API adapters', () => {
     await expect(randomCommunityImage('nekosbest', new MemoryTtlCache(), fetchImpl))
       .rejects.toThrow('no safe HTTPS image URL');
   });
+  it('searches MangaDex without mixing manga into anime records', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      data: [{
+        id: 'manga-id',
+        attributes: { title: { en: 'Example Manga' }, description: { en: 'A manga entry' } },
+        relationships: [{ type: 'cover_art', attributes: { fileName: 'cover.jpg' } }],
+      }],
+    }), { status: 200 })) as unknown as typeof fetch;
+    const results = await searchMangaDex('Example Manga', new MemoryTtlCache(), fetchImpl);
+    expect(results).toEqual([{
+      id: 'manga-id',
+      title: 'Example Manga',
+      description: 'A manga entry',
+      cover: 'https://uploads.mangadex.org/covers/manga-id/cover.jpg.256.jpg',
+      url: 'https://mangadex.org/title/manga-id',
+      provider: 'MangaDex',
+    }]);
+  });
+
+  it('normalizes Trace Moe AniList object results and rejects private image URLs', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      result: [{
+        anilist: { id: 123, title: { english: 'Example Anime' }, synonyms: ['Example'] },
+        filename: 'episode.mp4', episode: 2, similarity: 0.98,
+        video: 'https://api.trace.moe/video/temporary', image: 'https://api.trace.moe/image/temporary',
+      }],
+    }), { status: 200 })) as unknown as typeof fetch;
+    const results = await identifyAnimeFromImageUrl('https://images.example/screenshot.jpg', fetchImpl) as Array<Record<string, unknown>>;
+    expect(results[0]).toMatchObject({
+      anilistId: 123,
+      title: 'Example Anime',
+      episode: 2,
+      similarity: 0.98,
+      provider: 'Trace Moe',
+    });
+    await expect(identifyAnimeFromImageUrl('https://127.0.0.1/private.jpg', fetchImpl))
+      .rejects.toThrow('Only public HTTPS image URLs are accepted');
+  });
+
 });
