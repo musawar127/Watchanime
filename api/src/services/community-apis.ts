@@ -211,10 +211,15 @@ export async function identifyAnimeFromImageUrl(
 ): Promise<unknown> {
   let parsed: URL;
   try { parsed = new URL(imageUrl); } catch { throw new Error('A valid public image URL is required'); }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password ||
-      !parsed.hostname || parsed.hostname === 'localhost' || parsed.hostname.endsWith('.local') ||
-      /^(127\.|10\.|192\.168\.|169\.254\.)/.test(parsed.hostname)) {
-    throw new Error('Only public HTTPS image URLs are accepted');
+  const hostname = parsed.hostname.toLowerCase();
+  // Trace Moe fetches this URL on our behalf. Accept DNS hostnames only: rejecting
+  // IP literals avoids IPv4/IPv6 private, loopback, link-local and mapped-address tricks.
+  const isIpLiteral = hostname.includes(':') || /^\\d+(?:\\.\\d+){0,3}$/.test(hostname);
+  const isLocalName = hostname === 'localhost' || hostname.endsWith('.localhost') ||
+    hostname.endsWith('.local') || hostname.endsWith('.internal');
+  if (imageUrl.length > 2048 || parsed.protocol !== 'https:' || parsed.username || parsed.password ||
+      parsed.port !== '' || !hostname.includes('.') || isIpLiteral || isLocalName) {
+    throw new Error('Only public HTTPS image URLs on standard ports are accepted');
   }
   const endpoint = 'https://api.trace.moe/search?anilistInfo&url=' + encodeURIComponent(parsed.toString());
   const payload = await getJson(endpoint, fetchImpl) as { result?: Array<{
