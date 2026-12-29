@@ -3,7 +3,7 @@ import type { Context } from 'hono';
 import type { AppDeps } from '../app';
 import type { AniListAnime, EpisodeCatalogItem } from '../services/anilist';
 import { createCache } from '../services/cache';
-import { identifyAnimeFromImageUrl, latestAnimeNews, listAnimeFactTitles, listAnimeFacts, listGhibliFilms, randomAnimeQuote, randomCommunityImage, searchMangaDex, searchShikimori } from '../services/community-apis';
+import { identifyAnimeFromImageUrl, latestAnimeNews, listAnimeFactTitles, listAnimeFacts, listGhibliFilms, randomAnimeQuote, randomCommunityImage, searchDanbooruSafe, searchMangaDex, searchShikimori } from '../services/community-apis';
 import { ANILIST_GENRES, genreBySlug } from '../lib/genres';
 import { AppError, badRequest, notFound } from '../lib/errors';
 import { numberParam } from '../lib/validation';
@@ -130,6 +130,22 @@ export function publicRoutes(deps: AppDeps): Hono {
     const provider = (c.req.query('provider') ?? 'nekosbest').toLowerCase();
     const image = await randomCommunityImage(provider, communityCache);
     return c.json({ image });
+  });
+
+  pub.get('/extras/artwork', async (c) => {
+    const q = (c.req.query('q') ?? '').trim().slice(0, 60);
+    if (q.length < 2) throw badRequest('The "q" query parameter requires at least 2 characters');
+    try {
+      return c.json({
+        provider: 'Danbooru',
+        rating: 'g',
+        attribution: 'https://danbooru.donmai.us',
+        posts: await searchDanbooruSafe(q, communityCache),
+      });
+    } catch (error) {
+      console.warn('[Danbooru] safe artwork unavailable', error instanceof Error ? error.message : error);
+      return c.json({ error: { code: 'UPSTREAM_ERROR', message: 'Anime artwork is temporarily unavailable' } }, 502);
+    }
   });
 
   pub.get('/extras/manga/search', async (c) => {
