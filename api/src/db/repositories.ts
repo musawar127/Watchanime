@@ -184,6 +184,53 @@ export function createRepositories(db: Db) {
     return findAnimeById(id);
   }
 
+  async function findAnimeByExternalId(provider: string, externalId: string): Promise<AnimeRecord | undefined> {
+    const row = await db.first<AnimeRow>(
+      'SELECT a.* FROM anime a JOIN anime_external_ids x ON x.anime_id = a.id WHERE x.provider = ? AND x.external_id = ?',
+      [provider, externalId],
+    );
+    return row ? animeFromRow(row) : undefined;
+  }
+
+  /**
+   * Attach an external identity only when it is not already owned by another
+   * anime and this anime has no conflicting ID for that provider.
+   */
+  async function attachAnimeExternalId(
+    animeId: number,
+    provider: string,
+    externalId: string,
+    mappingMethod = 'authoritative',
+    verified = true,
+  ): Promise<boolean> {
+    const normalizedProvider = provider.trim().toLowerCase();
+    const normalizedId = externalId.trim();
+    if (!/^[a-z0-9_-]{2,32}$/.test(normalizedProvider) || !normalizedId || normalizedId.length > 128) {
+      return false;
+    }
+    const existingExternal = await db.first<{ anime_id: number }>(
+      'SELECT anime_id FROM anime_external_ids WHERE provider = ? AND external_id = ?',
+      [normalizedProvider, normalizedId],
+    );
+    if (existingExternal) return existingExternal.anime_id === animeId;
+    const existingProviderForAnime = await db.first<{ external_id: string }>(
+      'SELECT external_id FROM anime_external_ids WHERE anime_id = ? AND provider = ?',
+      [animeId, normalizedProvider],
+    );
+    if (existingProviderForAnime) return existingProviderForAnime.external_id === normalizedId;
+    await db.run(
+      `INSERT OR IGNORE INTO anime_external_ids
+        (anime_id, provider, external_id, mapping_method, verified, updated_at)
+       VALUES (?, ?, ?, ?, ?, datetime('now'))`,
+      [animeId, normalizedProvider, normalizedId, mappingMethod.slice(0, 40), verified ? 1 : 0],
+    );
+    const saved = await db.first<{ anime_id: number }>(
+      'SELECT anime_id FROM anime_external_ids WHERE provider = ? AND external_id = ?',
+      [normalizedProvider, normalizedId],
+    );
+    return saved?.anime_id === animeId;
+  }
+
   async function findAnimeById(id: number): Promise<AnimeRecord | undefined> {
     const row = await db.first<AnimeRow>('SELECT * FROM anime WHERE id = ?', [id]);
     return row ? animeFromRow(row) : undefined;
@@ -520,6 +567,8 @@ export function createRepositories(db: Db) {
     findAnimeByAnilistId,
     findAnimeByAniListLinkId,
     linkAnimeToAniList,
+    findAnimeByExternalId,
+    attachAnimeExternalId,
     findAnimeById,
     insertAnime,
     updateAnimeMetadata,
