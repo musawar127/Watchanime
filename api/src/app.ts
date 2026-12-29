@@ -8,6 +8,7 @@ import { cors } from 'hono/cors';
 import type { Db } from './db/db';
 import type { Repositories } from './db/repositories';
 import type { AniListService } from './services/anilist';
+import type { AnimeChanService } from './services/animechan';
 import { FixedWindowRateLimiter } from './lib/rate-limit';
 import { AppError } from './lib/errors';
 import { publicRoutes, robotsHandler, sitemapHandler } from './routes/public';
@@ -26,6 +27,8 @@ export interface AppDeps {
   db: Db;
   repos: Repositories;
   anilist: AniListService;
+  /** Optional cached AnimeChan quotes; never used as catalogue identity data. */
+  animeChan?: AnimeChanService;
   /** Starts the same idempotent catalogue/mapping/episode/embed sync as the cron trigger. */
   triggerCatalogueSync?: () => Promise<void>;
   config: AppConfig;
