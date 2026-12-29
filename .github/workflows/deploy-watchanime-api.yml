@@ -10,6 +10,10 @@ on:
       - ".github/workflows/deploy-watchanime-api.yml"
   workflow_dispatch:
 
+concurrency:
+  group: watchanime-api-deploy
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
