@@ -116,6 +116,18 @@ export const api = {
   anime: (slug: string) => request<AnimeDetailResponse>(`/api/anime/${encodeURIComponent(slug)}`),
   episode: (id: string) => request<EpisodeWatchResponse>(`/api/episodes/${encodeURIComponent(id)}`),
 
+  extras: {
+    quote: () => request<{ quote: { quote: string; character: string; anime: string; provider: string }; attribution: string }>('/api/extras/quote'),
+    image: (provider = 'nekosbest') => request<{ image: { url: string; provider: string } }>(`/api/extras/image?provider=${encodeURIComponent(provider)}`),
+    news: () => request<{ items: Array<{ title: string; url: string; publishedAt: string | null; provider: string }> }>('/api/extras/news'),
+    shikimoriSearch: (q: string) => request<{ results: Array<{ id: string; name: string; russian: string | null; url: string; score: number | null; poster: string | null; provider: string }> }>(`/api/extras/shikimori/search?q=${encodeURIComponent(q)}`),
+    mangaSearch: (q: string) => request<{ results: Array<{ id: string; title: string; description: string; cover: string | null; url: string; provider: string }> }>(`/api/extras/manga/search?q=${encodeURIComponent(q)}`),
+    ghibliFilms: () => request<{ films: Array<{ id: string; title: string; originalTitle: string; description: string; releaseDate: string | null; image: string | null; provider: string }> }>('/api/extras/ghibli/films'),
+    identify: (imageUrl: string) => request<{ results: Array<{ anilistId: number | null; title: string | null; episode: number | string | null; similarity: number | null; provider: string }> }>('/api/extras/identify', {
+      method: 'POST', body: JSON.stringify({ imageUrl }),
+    }),
+  },
+
   admin: {
     setup: (setupKey: string, email: string, password: string) =>
       request<AdminLoginResponse>('/api/admin/setup', {
