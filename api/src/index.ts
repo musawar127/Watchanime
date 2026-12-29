@@ -2,7 +2,7 @@
  * Cloudflare Worker entry point.
  *
  * - fetch: serves the Watchanime API (public + admin routes, sitemap, robots).
- * - scheduled: imports catalogue metadata and episode lists every six hours,
+ * - scheduled: imports catalogue metadata and episode lists every three hours,
  *   then runs any separately authorized video-embed source connectors.
  */
 import type { Hono } from 'hono';
