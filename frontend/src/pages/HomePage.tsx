@@ -123,6 +123,7 @@ export default function HomePage() {
   const quote = useApi(() => api.extras.quote(), []);
   const communityImage = useApi(() => api.extras.image('nekosbest'), []);
   const animeNews = useApi(() => api.extras.news(), []);
+  const ghibli = useApi(() => api.extras.ghibliFilms(), []);
   const [watchHistory, setWatchHistory] = useState<WatchHistoryItem[]>([]);
 
   useEffect(() => {
@@ -273,6 +274,28 @@ export default function HomePage() {
           </div>
         ) : (
           <p className="rounded-xl border border-zinc-800/70 bg-zinc-900/40 p-4 text-sm text-zinc-500">{animeNews.loading ? 'Loading anime news…' : 'Anime news is temporarily unavailable.'}</p>
+        )}
+      </section>
+
+      <section className="mb-8">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-lg font-bold text-zinc-100 sm:text-xl">Studio Ghibli collection</h2>
+          <span className="text-[11px] text-zinc-500">Studio Ghibli API</span>
+        </div>
+        {ghibli.data?.films.length ? (
+          <div className="flex gap-3 overflow-x-auto pb-2">
+            {ghibli.data.films.slice(0, 10).map((film) => (
+              <article key={film.id} className="w-40 shrink-0 overflow-hidden rounded-xl border border-zinc-800/70 bg-zinc-900/50">
+                {film.image ? <img src={film.image} alt="" loading="lazy" className="h-28 w-full object-cover" /> : <div className="h-28 bg-zinc-800" />}
+                <div className="p-3">
+                  <p className="line-clamp-2 text-xs font-semibold text-zinc-100">{film.title}</p>
+                  <p className="mt-1 text-[11px] text-zinc-500">{film.releaseDate || 'Release date unavailable'}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-xl border border-zinc-800/70 bg-zinc-900/40 p-4 text-sm text-zinc-500">{ghibli.loading ? 'Loading Studio Ghibli films…' : 'Studio Ghibli catalogue is temporarily unavailable.'}</p>
         )}
       </section>
 
