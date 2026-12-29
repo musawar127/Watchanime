@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { AppDeps } from '../app';
 import type { AniListAnime, EpisodeCatalogItem } from '../services/anilist';
+import { createCache } from '../services/cache';
+import { randomAnimeQuote, randomCommunityImage, searchShikimori } from '../services/community-apis';
 import { ANILIST_GENRES, genreBySlug } from '../lib/genres';
 import { AppError, badRequest, notFound } from '../lib/errors';
 import { numberParam } from '../lib/validation';
@@ -90,6 +92,28 @@ export function publicRoutes(deps: AppDeps): Hono {
     }
     const items = await anilist.airingSchedule?.(from, to, 50) ?? [];
     return c.json({ items, from, to, provider: 'AniList' });
+  });
+
+  // Supplementary APIs are kept separate from the canonical anime/episode tables.
+  // Shikimori results are discovery suggestions only; no automatic import or ID guessing.
+  const communityCache = createCache('community');
+
+  pub.get('/extras/shikimori/search', async (c) => {
+    const q = (c.req.query('q') ?? '').trim().slice(0, 80);
+    if (q.length < 2) throw badRequest('The "q" query parameter requires at least 2 characters');
+    const results = await searchShikimori(q, communityCache);
+    return c.json({ provider: 'Shikimori', attribution: 'https://shikimori.io', results });
+  });
+
+  pub.get('/extras/quote', async (c) => {
+    const quote = await randomAnimeQuote(communityCache);
+    return c.json({ quote, attribution: 'https://animechan.io' });
+  });
+
+  pub.get('/extras/image', async (c) => {
+    const provider = (c.req.query('provider') ?? 'nekosbest').toLowerCase();
+    const image = await randomCommunityImage(provider, communityCache);
+    return c.json({ image });
   });
 
   pub.get('/episodes/recent', async (c) => {
