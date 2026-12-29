@@ -113,7 +113,7 @@ export interface EpisodeSourceConnector {
 }
 ```
 
-The six-hour Cron Trigger imports up to 30 trending/popular anime records and
+The three-hour Cron Trigger imports up to 30 trending/popular anime records and
 available episode names/numbers from the resilient AniList/Kitsu metadata
 service. Existing records are preserved and duplicates are skipped. Per-item
 errors are logged without stopping the remaining batch.
