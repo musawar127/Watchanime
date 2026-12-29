@@ -218,11 +218,14 @@ export async function identifyAnimeFromImageUrl(
   }
   const endpoint = 'https://api.trace.moe/search?anilistInfo&url=' + encodeURIComponent(parsed.toString());
   const payload = await getJson(endpoint, fetchImpl) as { result?: Array<{
-    anilist?: number; filename?: string; episode?: number | string; similarity?: number;
+    anilist?: number | { id?: number; idMal?: number; title?: { native?: string | null; romaji?: string | null; english?: string | null }; synonyms?: string[]; isAdult?: boolean }; filename?: string; episode?: number | string; similarity?: number;
     from?: number; to?: number; video?: string; image?: string;
   }> };
   return (payload.result ?? []).slice(0, 5).map((item) => ({
-    anilistId: item.anilist ?? null,
+    anilistId: typeof item.anilist === 'number' ? item.anilist : item.anilist?.id ?? null,
+    title: typeof item.anilist === 'object' ? (item.anilist.title?.english || item.anilist.title?.romaji || item.anilist.title?.native || null) : null,
+    synonyms: typeof item.anilist === 'object' ? (item.anilist.synonyms ?? []).slice(0, 10) : [],
+    isAdult: typeof item.anilist === 'object' ? Boolean(item.anilist.isAdult) : false,
     filename: item.filename ?? null,
     episode: item.episode ?? null,
     similarity: item.similarity ?? null,
