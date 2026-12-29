@@ -272,3 +272,69 @@ export async function latestAnimeNews(
     });
   });
 }
+
+
+export interface AnimeFactTitle {
+  name: string;
+  image: string | null;
+  provider: 'AnimeFacts';
+}
+
+export interface AnimeFact {
+  id: number;
+  fact: string;
+}
+
+const ANIME_FACTS_API = 'https://anime-facts-rest-api.herokuapp.com/api/v1';
+
+export async function listAnimeFactTitles(
+  cache: TtlCache,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AnimeFactTitle[]> {
+  return cached(cache, 'animefacts:titles', 21600, async () => {
+    const payload = await getJson(ANIME_FACTS_API, fetchImpl) as {
+      success?: boolean;
+      data?: Array<{ anime_name?: string; anime_img?: string }>;
+    };
+    if (payload.success !== true || !Array.isArray(payload.data)) {
+      throw new Error('AnimeFacts returned an invalid anime list');
+    }
+    const seen = new Set<string>();
+    return payload.data.flatMap((item) => {
+      const name = item.anime_name?.trim().toLowerCase();
+      if (!name || !/^[a-z0-9_-]{1,100}$/.test(name) || seen.has(name)) return [];
+      seen.add(name);
+      return [{
+        name,
+        image: item.anime_img?.startsWith('https://') ? item.anime_img : null,
+        provider: 'AnimeFacts' as const,
+      }];
+    });
+  });
+}
+
+export async function listAnimeFacts(
+  animeName: string,
+  cache: TtlCache,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AnimeFact[]> {
+  const name = animeName.trim().toLowerCase();
+  if (!/^[a-z0-9_-]{1,100}$/.test(name)) throw new Error('Invalid AnimeFacts anime name');
+  return cached(cache, 'animefacts:facts:' + name, 3600, async () => {
+    const payload = await getJson(ANIME_FACTS_API + '/' + encodeURIComponent(name), fetchImpl) as {
+      success?: boolean;
+      data?: Array<{ fact_id?: number; fact?: string }>;
+    };
+    if (payload.success !== true || !Array.isArray(payload.data)) {
+      throw new Error('AnimeFacts returned an invalid facts list');
+    }
+    const seen = new Set<number>();
+    return payload.data.flatMap((item) => {
+      const id = Number(item.fact_id);
+      const fact = item.fact?.trim();
+      if (!Number.isInteger(id) || id < 1 || !fact || seen.has(id)) return [];
+      seen.add(id);
+      return [{ id, fact: fact.slice(0, 1200) }];
+    });
+  });
+}
