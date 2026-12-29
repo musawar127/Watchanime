@@ -31,6 +31,15 @@ export default function SearchPage() {
     [q],
   );
 
+  const shikimori = useApi(
+    () => (q.length >= 2 ? api.extras.shikimoriSearch(q) : Promise.resolve({ results: [] })),
+    [q],
+  );
+  const manga = useApi(
+    () => (q.length >= 2 ? api.extras.mangaSearch(q) : Promise.resolve({ results: [] })),
+    [q],
+  );
+
   // Search result pages are noindex to avoid thin/duplicate SEO pages; the
   // canonical points to the base /search page.
   useSeo({
@@ -104,6 +113,53 @@ export default function SearchPage() {
           />
         )}
       </div>
+
+      {q.length >= 2 ? (
+        <div className="mt-10 grid gap-8 lg:grid-cols-2">
+          <section>
+            <SectionHeading title="More anime results · Shikimori" />
+            {shikimori.data?.results.length ? (
+              <div className="space-y-2">
+                {shikimori.data.results.slice(0, 6).map((item) => (
+                  <a key={item.id} href={item.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-xl border border-zinc-800/70 bg-zinc-900/40 p-3 transition hover:border-violet-500/40">
+                    <div className="h-16 w-12 shrink-0 overflow-hidden rounded-md bg-zinc-800">
+                      {item.poster ? <img src={item.poster} alt="" loading="lazy" className="h-full w-full object-cover" /> : null}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 text-sm font-semibold text-zinc-100">{item.name}</p>
+                      {item.russian ? <p className="truncate text-xs text-zinc-500">{item.russian}</p> : null}
+                      <p className="mt-1 text-[11px] text-violet-400">{item.score ? `Score ${item.score}` : 'Score unavailable'} · Shikimori ↗</p>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-xl border border-zinc-800/70 bg-zinc-900/40 p-4 text-xs text-zinc-500">{shikimori.loading ? 'Searching Shikimori…' : 'No additional Shikimori results.'}</p>
+            )}
+          </section>
+
+          <section>
+            <SectionHeading title="Related manga · MangaDex" />
+            {manga.data?.results.length ? (
+              <div className="space-y-2">
+                {manga.data.results.slice(0, 6).map((item) => (
+                  <a key={item.id} href={item.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-xl border border-zinc-800/70 bg-zinc-900/40 p-3 transition hover:border-violet-500/40">
+                    <div className="h-16 w-12 shrink-0 overflow-hidden rounded-md bg-zinc-800">
+                      {item.cover ? <img src={item.cover} alt="" loading="lazy" className="h-full w-full object-cover" /> : null}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 text-sm font-semibold text-zinc-100">{item.title}</p>
+                      <p className="mt-1 text-[11px] text-violet-400">Read details on MangaDex ↗</p>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-xl border border-zinc-800/70 bg-zinc-900/40 p-4 text-xs text-zinc-500">{manga.loading ? 'Searching MangaDex…' : 'No related manga found.'}</p>
+            )}
+          </section>
+        </div>
+      ) : null}
     </div>
   );
 }
