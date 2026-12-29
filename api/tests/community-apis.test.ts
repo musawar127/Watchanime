@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MemoryTtlCache } from '../src/services/cache';
-import { identifyAnimeFromImageUrl, listAnimeFactTitles, listAnimeFacts, searchDanbooruSafe, randomAnimeQuote, randomCommunityImage, searchMangaDex, searchShikimori } from '../src/services/community-apis';
+import { identifyAnimeFromImageUrl, latestAnimeNews, listAnimeFactTitles, listAnimeFacts, listGhibliFilms, searchDanbooruSafe, randomAnimeQuote, randomCommunityImage, searchMangaDex, searchShikimori } from '../src/services/community-apis';
 
 describe('community API adapters', () => {
   it('maps Shikimori titles without importing or guessing canonical IDs', async () => {
@@ -137,5 +137,68 @@ describe('community API adapters', () => {
     expect(requestedUrl.searchParams.get('tags')).toBe('rating:g blue hair');
   });
 
+
+  it('maps Studio Ghibli films and caches the catalogue', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify([
+      {
+        id: 'film-1', title: 'Spirited Away', original_title: '千と千尋の神隠し',
+        description: 'A young girl enters a world of spirits.', release_date: '2001',
+        image: 'https://images.example/spirited-away.jpg',
+      },
+      { id: 'film-1', title: 'Duplicate title' },
+      { id: 'film-2', title: 'Unsafe image', image: 'http://images.example/nope.jpg' },
+    ]), { status: 200 }));
+    const cache = new MemoryTtlCache();
+    const first = await listGhibliFilms(cache, fetchImpl);
+    const second = await listGhibliFilms(cache, fetchImpl);
+    expect(first).toHaveLength(2);
+    expect(first[0]).toMatchObject({
+      id: 'film-1',
+      title: 'Spirited Away',
+      originalTitle: '千と千尋の神隠し',
+      image: 'https://images.example/spirited-away.jpg',
+      provider: 'Studio Ghibli API',
+    });
+    expect(first[1]?.image).toBeNull();
+    expect(second).toEqual(first);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('parses Anime News Network RSS titles and only allows ANN article links', async () => {
+    const rss = `<?xml version="1.0"?><rss><channel>
+      <item><title><![CDATA[New anime announcement &amp; update]]></title>
+      <link>https://www.animenewsnetwork.com/news/2026-12-30/example</link>
+      <pubDate>Wed, 30 Dec 2026 10:00:00 GMT</pubDate></item>
+      <item><title>Bad external item</title><link>https://evil.example/story</link></item>
+    </channel></rss>`;
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(rss, { status: 200 }));
+    const results = await latestAnimeNews(new MemoryTtlCache(), fetchImpl as unknown as typeof fetch);
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      title: 'New anime announcement & update',
+      url: 'https://www.animenewsnetwork.com/news/2026-12-30/example',
+      provider: 'Anime News Network',
+    });
+  });
+
+  it('normalizes all supported SFW image providers and caches responses', async () => {
+    const fixtures: Record<string, unknown> = {
+      nekosbest: { results: [{ url: 'https://cdn.example/nekos.jpg' }] },
+      waifuim: { images: [{ url: 'https://cdn.example/waifuim.jpg' }] },
+      waifupics: { url: 'https://cdn.example/waifupics.jpg' },
+      catboy: { url: 'https://cdn.example/catboy.jpg' },
+    };
+    for (const [provider, payload] of Object.entries(fixtures)) {
+      const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify(payload), { status: 200 }));
+      const cache = new MemoryTtlCache();
+      const first = await randomCommunityImage(provider, cache, fetchImpl as unknown as typeof fetch);
+      const second = await randomCommunityImage(provider, cache, fetchImpl as unknown as typeof fetch);
+      expect(first.url).toBe((payload as { results?: Array<{url:string}>; images?: Array<{url:string}>; url?: string }).results?.[0]?.url ??
+        (payload as { images?: Array<{url:string}> }).images?.[0]?.url ??
+        (payload as { url?: string }).url);
+      expect(second).toEqual(first);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    }
+  });
 
 });
