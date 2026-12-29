@@ -120,6 +120,9 @@ export default function HomePage() {
   const trending = useApi(() => api.trending(), []);
   const popular = useApi(() => api.popular(), []);
   const latest = useApi(() => api.latestEpisodes(), []);
+  const quote = useApi(() => api.extras.quote(), []);
+  const communityImage = useApi(() => api.extras.image('nekosbest'), []);
+  const animeNews = useApi(() => api.extras.news(), []);
   const [watchHistory, setWatchHistory] = useState<WatchHistoryItem[]>([]);
 
   useEffect(() => {
@@ -217,6 +220,61 @@ export default function HomePage() {
       ) : (
         <EmptyState title="No popular anime available" />
       )}
+
+      <SectionHeading title="Anime community" />
+      <section className="mb-8 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+        <div className="overflow-hidden rounded-2xl border border-zinc-800/70 bg-zinc-900/50">
+          <div className="border-b border-zinc-800/70 px-4 py-3">
+            <p className="text-xs font-semibold uppercase tracking-widest text-violet-400">Quote of the moment</p>
+          </div>
+          <div className="p-5">
+            {quote.loading ? (
+              <p className="text-sm text-zinc-500">Loading an anime quote…</p>
+            ) : quote.data ? (
+              <>
+                <blockquote className="text-base font-medium leading-relaxed text-zinc-100">“{quote.data.quote.quote}”</blockquote>
+                <p className="mt-4 text-xs text-zinc-400">{quote.data.quote.character} · {quote.data.quote.anime}</p>
+                <a href={quote.data.attribution} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[11px] text-violet-400 hover:text-violet-300">Source: Animechan ↗</a>
+              </>
+            ) : (
+              <p className="text-sm text-zinc-500">Anime quotes are temporarily unavailable.</p>
+            )}
+          </div>
+        </div>
+        <div className="overflow-hidden rounded-2xl border border-zinc-800/70 bg-zinc-900/50">
+          <div className="border-b border-zinc-800/70 px-4 py-3">
+            <p className="text-xs font-semibold uppercase tracking-widest text-violet-400">Community art</p>
+          </div>
+          {communityImage.data ? (
+            <img src={communityImage.data.image.url} alt="SFW anime community artwork" loading="lazy" className="h-56 w-full object-cover" />
+          ) : (
+            <div className="grid h-56 place-items-center text-sm text-zinc-500">{communityImage.loading ? 'Loading artwork…' : 'Artwork is temporarily unavailable.'}</div>
+          )}
+          <div className="flex items-center justify-between px-4 py-3 text-[11px] text-zinc-500">
+            <span>Safe-for-work artwork</span>
+            <button type="button" onClick={communityImage.refetch} className="font-semibold text-violet-400 hover:text-violet-300">Refresh image</button>
+          </div>
+        </div>
+      </section>
+
+      <section className="mb-8">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-lg font-bold text-zinc-100 sm:text-xl">Anime news</h2>
+          <span className="text-[11px] text-zinc-500">Anime News Network</span>
+        </div>
+        {animeNews.data?.items.length ? (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {animeNews.data.items.slice(0, 6).map((item) => (
+              <a key={item.url} href={item.url} target="_blank" rel="noreferrer" className="rounded-xl border border-zinc-800/70 bg-zinc-900/40 p-3 transition hover:border-violet-500/40">
+                <p className="line-clamp-2 text-sm font-medium text-zinc-200">{item.title}</p>
+                {item.publishedAt ? <p className="mt-2 text-[11px] text-zinc-500">{item.publishedAt}</p> : null}
+              </a>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-xl border border-zinc-800/70 bg-zinc-900/40 p-4 text-sm text-zinc-500">{animeNews.loading ? 'Loading anime news…' : 'Anime news is temporarily unavailable.'}</p>
+        )}
+      </section>
 
       <SectionHeading title="Browse by genre" />
       <div className="flex flex-wrap gap-2">
