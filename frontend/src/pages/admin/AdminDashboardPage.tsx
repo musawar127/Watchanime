@@ -20,6 +20,7 @@ function StatCard({ label, value, icon }: { label: string; value: string; icon: 
 
 export default function AdminDashboardPage() {
   const state = useApi(() => api.admin.stats(), []);
+  const coverage = useApi(() => api.admin.sourceCoverage(), []);
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState('');
   const [syncError, setSyncError] = useState('');
@@ -67,6 +68,39 @@ export default function AdminDashboardPage() {
         <StatCard label="Active sources" value={String(activeSourceCount)} icon="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
         <StatCard label="Admin users" value={String(adminCount)} icon="M12 6v12m-3-2.8l.4-.3a4.5 4.5 0 003.2 0l.4.3m-6.8-6.8l.4.3a4.5 4.5 0 003.2 0l.4-.3" />
       </div>
+
+      <section className="rounded-xl border border-zinc-800/60 bg-zinc-900/40 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Episode source coverage</p>
+            {coverage.data ? (
+              <p className="mt-2 text-sm text-zinc-300">
+                {coverage.data.episodesWithSource} of {coverage.data.totalEpisodes} episodes have at least one active source.
+                <span className="ml-2 font-semibold text-amber-300">{coverage.data.episodesWithoutSource} missing</span>
+              </p>
+            ) : <p className="mt-2 text-xs text-zinc-500">{coverage.loading ? 'Checking source coverage…' : 'Coverage report unavailable.'}</p>}
+          </div>
+          <button type="button" onClick={coverage.refetch} disabled={coverage.loading} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs font-semibold text-zinc-300 hover:border-violet-500/50 disabled:opacity-50">Refresh report</button>
+        </div>
+        {coverage.data && (
+          <>
+            <div className="mt-4 h-2 overflow-hidden rounded-full bg-zinc-800">
+              <div className="h-full rounded-full bg-violet-500" style={{ width: coverage.data.totalEpisodes ? (coverage.data.episodesWithSource / coverage.data.totalEpisodes * 100) + '%' : '0%' }} />
+            </div>
+            <div className="mt-4 space-y-2">
+              {coverage.data.anime.filter(item => item.withoutSource > 0).slice(0, 10).map(item => (
+                <Link key={item.animeId} to={`/admin/anime/${item.animeId}`} className="flex items-center gap-3 rounded-lg bg-zinc-950/50 px-3 py-2 transition hover:bg-zinc-800/70">
+                  <span className="min-w-0 flex-1 truncate text-sm text-zinc-200">{item.title}</span>
+                  <span className="shrink-0 text-[11px] text-zinc-500">{item.withSource}/{item.episodeCount} sourced</span>
+                  <span className="shrink-0 rounded-md bg-amber-950/40 px-2 py-1 text-[11px] font-semibold text-amber-300">{item.withoutSource} missing</span>
+                </Link>
+              ))}
+              {coverage.data.episodesWithoutSource === 0 && <p className="text-sm text-emerald-300">Every episode has an active source record.</p>}
+              {coverage.data.episodesWithoutSource > 0 && coverage.data.anime.every(item => item.withoutSource === 0) && <p className="text-xs text-zinc-500">Some missing episodes are outside the first 100 anime in this report.</p>}
+            </div>
+          </>
+        )}
+      </section>
 
       <div className="rounded-xl border border-zinc-800/60 bg-zinc-900/40 p-5">
         <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Quick actions</p>
