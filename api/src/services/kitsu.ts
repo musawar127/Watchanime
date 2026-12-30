@@ -90,10 +90,20 @@ export class KitsuAnimeService {
     try {
       response = await this.fetchImpl(`${BASE}/${path}`, {
         headers: { accept: 'application/vnd.api+json', 'user-agent': 'Watchanime/1.0 (anime metadata)' },
+        signal: AbortSignal.timeout(8000),
       });
-    } catch {
-      throw new AppError(502, 'UPSTREAM_ERROR', 'Failed to reach backup anime metadata provider');
+    } catch (error) {
+      const timedOut = error instanceof Error && error.name === 'TimeoutError';
+      throw new AppError(
+        502,
+        'UPSTREAM_ERROR',
+        timedOut ? 'Backup anime metadata provider timed out' : 'Failed to reach backup anime metadata provider',
+      );
     }
+    // Kitsu can return 404 for anime without a separately published episode
+    // resource collection. Treat that as an empty catalogue so the resilient
+    // service can use a clearly labelled planned-episode fallback instead.
+    if (response.status === 404) return { data: [] };
     if (!response.ok) {
       throw new AppError(502, 'UPSTREAM_ERROR', `Backup metadata provider responded with HTTP ${response.status}`);
     }
