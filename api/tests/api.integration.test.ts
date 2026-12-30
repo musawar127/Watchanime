@@ -141,6 +141,41 @@ describe('admin setup, login and auth', () => {
   });
 });
 
+describe('admin source coverage', () => {
+  it('counts episodes with active sources once and reports gaps per anime', async () => {
+    const token = await setupAdmin(app);
+    const animeId = await importFixtureAnime(app, token);
+    const firstEpisode = await addEpisode(app, token, animeId, {
+      episodeNumber: 1, seasonNumber: 1, episodeType: 'EPISODE', title: 'Episode 1',
+    });
+    await addEpisode(app, token, animeId, {
+      episodeNumber: 2, seasonNumber: 1, episodeType: 'EPISODE', title: 'Episode 2',
+    });
+
+    const unauthorized = await app.request('/api/admin/source-coverage');
+    expect(unauthorized.status).toBe(401);
+
+    const source = await app.request(`/api/admin/episodes/${firstEpisode}/sources`, {
+      method: 'POST',
+      headers: authHeaders(token),
+      body: JSON.stringify({ providerName: 'YouTube', embedUrl: 'https://www.youtube.com/embed/abc123' }),
+    });
+    expect(source.status).toBe(201);
+
+    const response = await app.request('/api/admin/source-coverage', { headers: authHeaders(token) });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      totalEpisodes: number; episodesWithSource: number; episodesWithoutSource: number;
+      anime: Array<{ animeId: number; episodeCount: number; withSource: number; withoutSource: number }>;
+    };
+    expect(body).toMatchObject({ totalEpisodes: 2, episodesWithSource: 1, episodesWithoutSource: 1 });
+    expect(body.anime).toContainEqual({
+      animeId, title: 'Aura Senkan Guile Gun', slug: 'aura-senkan-guile-gun',
+      episodeCount: 2, withSource: 1, withoutSource: 1,
+    });
+  });
+});
+
 describe('Kitsu to AniList linking', () => {
   it('links AniList identity without replacing Kitsu metadata ID or existing episodes', async () => {
     const linkedMetadata = makeAniListAnime({
