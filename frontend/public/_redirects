@@ -1,6 +1,4 @@
-# Cloudflare Pages — same-origin proxying + SPA fallback.
-# Replace watchanime-api.musawar127.workers.dev with your deployed API worker URL (see docs/DEPLOYMENT.md).
-# Order matters: specific proxy rules first, SPA fallback last.
-/api/*       https://watchanime-api.musawar127.workers.dev/api/:splat 200
-/sitemap.xml https://watchanime-api.musawar127.workers.dev/sitemap.xml 200
-/*           /index.html 200
+# Cloudflare Pages Functions handle API and sitemap proxying.
+# /api/* is proxied by functions/api/[[path]].ts.
+# /sitemap.xml is proxied by functions/sitemap.xml.ts.
+# Leave SPA fallback to Cloudflare Pages' built-in behavior.
