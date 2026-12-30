@@ -123,6 +123,9 @@ export const api = {
     shikimoriSearch: (q: string) => request<{ results: Array<{ id: string; name: string; russian: string | null; url: string; score: number | null; poster: string | null; provider: string }> }>(`/api/extras/shikimori/search?q=${encodeURIComponent(q)}`),
     mangaSearch: (q: string) => request<{ results: Array<{ id: string; title: string; description: string; cover: string | null; url: string; provider: string }> }>(`/api/extras/manga/search?q=${encodeURIComponent(q)}`),
     ghibliFilms: () => request<{ films: Array<{ id: string; title: string; originalTitle: string; description: string; releaseDate: string | null; image: string | null; provider: string }> }>('/api/extras/ghibli/films'),
+    artwork: (q: string) => request<{ posts: Array<{ id: number; imageUrl: string; postUrl: string; tags: string[]; score: number; provider: string }> }>(`/api/extras/artwork?q=${encodeURIComponent(q)}`),
+    facts: (anime: string) => request<{ facts: Array<{ id: number; fact: string }> }>(`/api/extras/facts/${encodeURIComponent(anime)}`),
+    factAnimeList: () => request<{ animes: Array<{ name: string; image: string | null; provider: string }> }>('/api/extras/facts/animes'),
     identify: (imageUrl: string) => request<{ results: Array<{ anilistId: number | null; title: string | null; episode: number | string | null; similarity: number | null; provider: string }> }>('/api/extras/identify', {
       method: 'POST', body: JSON.stringify({ imageUrl }),
     }),
