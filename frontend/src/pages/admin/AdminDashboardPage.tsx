@@ -106,7 +106,7 @@ export default function AdminDashboardPage() {
       <div className="rounded-xl border border-zinc-800/60 bg-zinc-900/40 p-5">
         <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Automatic sync</p>
         <p className="mt-2 max-w-2xl text-xs leading-relaxed text-zinc-400">
-          The six-hour scheduled sync maps Kitsu records to AniList only through exact provider mappings,
+          The three-hour scheduled sync maps Kitsu records to AniList only through exact provider mappings,
           backfills available episode metadata, and creates configured embed candidates. Use the bulk action
           above to start the same idempotent process immediately. Provider playback still requires a separate check.
         </p>
