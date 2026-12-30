@@ -149,6 +149,36 @@ async function importAnimeMetadata(
   return { animeId: created.id, created: true };
 }
 
+/**
+ * Prefer the Kitsu episode resource list. If it is unavailable or empty,
+ * use the explicitly linked AniList record's episode count for TV formats.
+ * These are visibly generic numbered placeholders, never fabricated titles.
+ */
+async function episodeCatalogueForRecord(
+  animeService: AniListService,
+  record: AnimeRecord,
+): Promise<EpisodeCatalogItem[]> {
+  const catalogue = animeService.episodeCatalog
+    ? await animeService.episodeCatalog(storedAnimeLookup(record))
+    : [];
+  if (catalogue.length > 0 || !record.anilistLinkedId) return catalogue;
+
+  const canonical = await animeService.byId(record.anilistLinkedId);
+  if (!canonical || !['TV', 'ONA', 'TV_SHORT'].includes(canonical.format ?? '')) return [];
+  const planned = canonical.episodesPlanned ?? 0;
+  if (!Number.isInteger(planned) || planned < 1) return [];
+  const count = Math.min(planned, 150);
+  return Array.from({ length: count }, (_, index) => ({
+    externalId: `anilist-${canonical.anilistId}-planned-${index + 1}`,
+    episodeNumber: index + 1,
+    seasonNumber: 1,
+    title: `Episode ${index + 1}`,
+    airDate: null,
+    length: null,
+    thumbnail: null,
+  }));
+}
+
 async function importEpisodeMetadata(
   repos: Repositories,
   animeId: number,
@@ -301,7 +331,7 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
       try {
         const record = await repos.findAnimeById(animeId);
         if (!record) continue;
-        const episodeItems = await animeService.episodeCatalog(storedAnimeLookup(record));
+        const episodeItems = await episodeCatalogueForRecord(animeService, record);
         episodeLookups += 1;
         episodesCreated += await importEpisodeMetadata(repos, record.id, episodeItems);
         processedAnimeIds.add(record.id);
