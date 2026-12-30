@@ -24,7 +24,7 @@ function SearchForm({ placeholder, onSearch, busy }: { placeholder: string; onSe
 }
 
 export default function ExtrasPage() {
-  useSeo({ title: 'Anime Extras & Discovery | Watchanime', description: 'Explore anime facts, artwork, manga and discovery tools on Watchanime.', canonicalPath: '/extras' });
+  useSeo({ title: 'Anime Extras & Discovery', description: 'Explore anime facts, artwork, manga and discovery tools on Watchanime.', canonicalPath: '/extras' });
   const [shikimori, setShikimori] = useState<ShikimoriItem[]>([]);
   const [manga, setManga] = useState<MangaItem[]>([]);
   const [artwork, setArtwork] = useState<ArtworkItem[]>([]);
