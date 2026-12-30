@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../api/client';
 import { useSeo } from '../hooks/useSeo';
 
@@ -6,6 +6,7 @@ type ShikimoriItem = { id: string; name: string; russian: string | null; url: st
 type MangaItem = { id: string; title: string; description: string; cover: string | null; url: string };
 type ArtworkItem = { id: number; imageUrl: string; postUrl: string; tags: string[]; score: number; provider: string };
 type FactItem = { id: number; fact: string };
+type FactAnime = { name: string; image: string | null; provider: string };
 
 function Panel({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return <section className="rounded-2xl border border-zinc-800/70 bg-zinc-900/40 p-4 sm:p-5">
@@ -29,11 +30,18 @@ export default function ExtrasPage() {
   const [manga, setManga] = useState<MangaItem[]>([]);
   const [artwork, setArtwork] = useState<ArtworkItem[]>([]);
   const [facts, setFacts] = useState<FactItem[]>([]);
+  const [factAnimeList, setFactAnimeList] = useState<FactAnime[]>([]);
   const [factAnime, setFactAnime] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [identified, setIdentified] = useState<Array<{ anilistId: number | null; title: string | null; episode: number | string | null; similarity: number | null }>>([]);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    api.extras.factAnimeList().then(result => { if (active) setFactAnimeList(result.animes); }).catch(() => { /* facts search remains available by provider slug if unavailable */ });
+    return () => { active = false; };
+  }, []);
 
   async function run<T>(key: string, action: () => Promise<T>, done: (value: T) => void) {
     setBusy(key); setError('');
@@ -65,9 +73,9 @@ export default function ExtrasPage() {
           <img src={item.imageUrl} alt={item.tags.slice(0, 5).join(', ')} loading="lazy" className="h-36 w-full object-cover" /><span className="block truncate p-2 text-[11px] text-zinc-400">Danbooru · Score {item.score}</span>
         </a>)}</div>
       </Panel>
-      <Panel title="Anime facts" subtitle="Browse available titles, then load their trivia.">
-        <form onSubmit={e => { e.preventDefault(); if (factAnime.trim()) void run('facts', () => api.extras.facts(factAnime.trim()), r => setFacts(r.facts)); }} className="flex gap-2">
-          <input value={factAnime} onChange={e => setFactAnime(e.target.value)} placeholder="Anime slug, e.g. bleach" className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-violet-500" />
+      <Panel title="Anime facts" subtitle="Choose from available titles, then load their trivia.">
+        <form onSubmit={e => { e.preventDefault(); if (factAnime) void run('facts', () => api.extras.facts(factAnime.trim()), r => setFacts(r.facts)); }} className="flex gap-2">
+          <select value={factAnime} onChange={e => setFactAnime(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-violet-500"><option value="">Choose an anime…</option>{factAnimeList.map(item => <option key={item.name} value={item.name}>{item.name.replace(/[-_]/g, " ")}</option>)}</select>
           <button disabled={busy === 'facts'} className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy === 'facts' ? 'Loading…' : 'Get facts'}</button>
         </form>
         <div className="mt-4 space-y-2">{facts.map(fact => <p key={fact.id} className="rounded-lg bg-zinc-950/70 p-3 text-sm text-zinc-300">{fact.fact}</p>)}</div>
