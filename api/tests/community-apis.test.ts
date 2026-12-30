@@ -171,6 +171,7 @@ describe('community API adapters', () => {
     expect(first[1]?.image).toBeNull();
     expect(second).toEqual(first);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls[0]?.[1]?.signal).toBeDefined();
   });
 
   it('parses Anime News Network RSS titles and only allows ANN article links', async () => {
