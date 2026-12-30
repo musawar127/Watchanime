@@ -85,6 +85,28 @@ describe('Kitsu fallback mapping', () => {
     expect(results[0].title).toBe('Example Anime');
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
+  it('treats a missing Kitsu episode endpoint as an empty catalogue and falls back to episodeCount', async () => {
+    const primary = {
+      trending: vi.fn(), popular: vi.fn(), search: vi.fn(), byGenre: vi.fn(),
+      byId: vi.fn(), bestTitleMatch: vi.fn(),
+    };
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(new Response('', { status: 404 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [kitsuItem] }), {
+        status: 200, headers: { 'content-type': 'application/vnd.api+json' },
+      })) as unknown as typeof fetch;
+    const fallback = new KitsuAnimeService(new MemoryTtlCache(), fetchImpl);
+    const service = new ResilientAnimeService(primary as never, fallback);
+    const episodes = await service.episodeCatalog({
+      ...mapKitsuAnime({ ...kitsuItem, id: '123' }),
+      anilistId: -123,
+    });
+
+    expect(episodes).toHaveLength(12);
+    expect(episodes[0]).toMatchObject({ episodeNumber: 1, title: 'Episode 1' });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it('creates numbered placeholders from Kitsu episodeCount when episode resources are missing', async () => {
     const primary = {
       trending: vi.fn(), popular: vi.fn(), search: vi.fn(), byGenre: vi.fn(),
