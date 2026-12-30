@@ -355,7 +355,7 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
       for (const record of batch.items) {
         if (processedAnimeIds.has(record.id)) continue;
         try {
-          const episodeItems = await animeService.episodeCatalog(storedAnimeLookup(record));
+          const episodeItems = await episodeCatalogueForRecord(animeService, record);
           episodeLookups += 1;
           episodesCreated += await importEpisodeMetadata(repos, record.id, episodeItems);
         } catch (error) {
