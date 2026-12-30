@@ -64,6 +64,7 @@ export function Navbar() {
           <Link to="/" className="transition hover:text-zinc-100">Home</Link>
           <Link to="/watchlist" className="transition hover:text-zinc-100">Watchlist</Link>
           <Link to="/schedule" className="transition hover:text-zinc-100">Schedule</Link>
+          <Link to="/extras" className="transition hover:text-zinc-100">Extras</Link>
           <div className="group relative">
             <button
               type="button"
@@ -134,6 +135,7 @@ export function Navbar() {
               <Link to="/" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-zinc-300">Home</Link>
               <Link to="/watchlist" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-zinc-300">Watchlist</Link>
               <Link to="/schedule" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-zinc-300">Schedule</Link>
+              <Link to="/extras" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-zinc-300">Extras</Link>
             </div>
             <Link
               to="/admin"
