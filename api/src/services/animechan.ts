@@ -36,6 +36,7 @@ export class AnimeChanService {
     if (term) url.searchParams.set('anime', term);
 
     const response = await this.fetchImpl(url.toString(), {
+      signal: AbortSignal.timeout(8_000),
       headers: { accept: 'application/json', 'user-agent': 'Watchanime/1.0 (anime quote widget)' },
     });
     if (!response.ok) throw new Error('AnimeChan returned HTTP ' + response.status);
