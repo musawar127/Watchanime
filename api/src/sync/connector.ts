@@ -7,7 +7,7 @@ import { createD1Db } from '../db/d1';
 import { createRepositories, type Repositories } from '../db/repositories';
 import { parseAllowedHosts, validateEmbedUrl } from '../lib/embed-url';
 import type { AniListAnime, AniListService, EpisodeCatalogItem } from '../services/anilist';
-import type { EpisodeType } from '../types';
+import type { AnimeRecord, EpisodeType } from '../types';
 
 export interface EpisodeSourceCandidate {
   anilistId: number;
@@ -17,6 +17,8 @@ export interface EpisodeSourceCandidate {
   title?: string;
   providerName: string;
   embedUrl: string;
+  /** Existing episode row supplied by the catalogue pass to avoid a redundant D1 lookup. */
+  episodeId?: number;
 }
 
 export interface SyncContext {
@@ -29,7 +31,7 @@ export interface EpisodeSourceConnector {
   readonly id: string;
   readonly displayName: string;
   readonly enabled: boolean;
-  fetchEpisodeSources(ctx: SyncContext, anilistId: number): Promise<EpisodeSourceCandidate[]>;
+  fetchEpisodeSources(ctx: SyncContext, anime: AnimeRecord): Promise<EpisodeSourceCandidate[]>;
 }
 
 /**
@@ -66,9 +68,7 @@ const megaVidEmbedConnector: EpisodeSourceConnector = {
   id: 'megavid-embed-pattern',
   displayName: 'MegaVid episode embeds',
   enabled: true,
-  async fetchEpisodeSources(ctx, recordId) {
-    const anime = await ctx.repos.findAnimeByAnilistId(recordId);
-    if (!anime) return [];
+  async fetchEpisodeSources(ctx, anime) {
     const providerId = anime.anilistLinkedId ?? (anime.anilistId > 0 ? anime.anilistId : null);
     if (!providerId) return [];
 
@@ -78,6 +78,7 @@ const megaVidEmbedConnector: EpisodeSourceConnector = {
       .slice(0, 150)
       .map((episode) => ({
         anilistId: providerId,
+        episodeId: episode.id,
         seasonNumber: episode.seasonNumber,
         episodeNumber: episode.episodeNumber,
         episodeType: episode.episodeType,
@@ -185,22 +186,29 @@ async function applyCandidate(
     ctx.log('[sync] rejected candidate from ' + candidate.providerName + ': ' + validation.reason);
     return 'rejected';
   }
-  const anime = await ctx.repos.findAnimeByAnilistId(candidate.anilistId)
-    ?? await ctx.repos.findAnimeByAniListLinkId(candidate.anilistId);
-  if (!anime) return 'skipped';
-  const existing = await ctx.repos.findEpisodeDuplicate(
-    anime.id, candidate.seasonNumber, candidate.episodeNumber, candidate.episodeType,
-  );
-  const episode = existing ?? (await ctx.repos.insertEpisode({
-    animeId: anime.id,
-    episodeNumber: candidate.episodeNumber,
-    seasonNumber: candidate.seasonNumber,
-    episodeType: candidate.episodeType,
-    title: candidate.title ?? '',
-  }));
-  if (await ctx.repos.findSourceDuplicate(episode.id, candidate.providerName)) return 'skipped';
+  // The MegaVid catalogue connector passes the episode row it just read.
+  // This avoids a second anime-ID lookup for every episode (Kitsu rows use
+  // negative internal metadata IDs plus a separate positive AniList link ID).
+  let episodeId = candidate.episodeId;
+  if (!episodeId) {
+    const anime = await ctx.repos.findAnimeByAnilistId(candidate.anilistId)
+      ?? await ctx.repos.findAnimeByAniListLinkId(candidate.anilistId);
+    if (!anime) return 'skipped';
+    const existing = await ctx.repos.findEpisodeDuplicate(
+      anime.id, candidate.seasonNumber, candidate.episodeNumber, candidate.episodeType,
+    );
+    const episode = existing ?? (await ctx.repos.insertEpisode({
+      animeId: anime.id,
+      episodeNumber: candidate.episodeNumber,
+      seasonNumber: candidate.seasonNumber,
+      episodeType: candidate.episodeType,
+      title: candidate.title ?? '',
+    }));
+    episodeId = episode.id;
+  }
+  if (await ctx.repos.findSourceDuplicate(episodeId, candidate.providerName)) return 'skipped';
   await ctx.repos.insertEpisodeSource(
-    episode.id, candidate.providerName, validation.normalizedUrl ?? candidate.embedUrl,
+    episodeId, candidate.providerName, validation.normalizedUrl ?? candidate.embedUrl,
   );
   return 'imported';
 }
@@ -342,12 +350,20 @@ export async function runScheduledSync(env: SyncEnv, animeService: AniListServic
       console.log('[sync] running automatic embed connector ' + connector.id);
       const library = await repos.listAnime({ q: '', page: 1, perPage: 500 });
       for (const anime of library.items) {
-        const candidates = await connector.fetchEpisodeSources(ctx, anime.anilistId);
-        for (const candidate of candidates) {
-          const outcome = await applyCandidate(ctx, candidate);
-          if (outcome === 'imported') sourcesImported += 1;
-          else if (outcome === 'skipped') sourcesSkipped += 1;
-          else sourcesRejected += 1;
+        try {
+          const candidates = await connector.fetchEpisodeSources(ctx, anime);
+          for (const candidate of candidates) {
+            const outcome = await applyCandidate(ctx, candidate);
+            if (outcome === 'imported') sourcesImported += 1;
+            else if (outcome === 'skipped') sourcesSkipped += 1;
+            else sourcesRejected += 1;
+          }
+        } catch (error) {
+          // One bad D1 read or provider record must not cancel source coverage
+          // for every remaining anime in this scheduled run.
+          console.error('[sync] source connector failed for anime ' + anime.id, error instanceof Error
+            ? { name: error.name, message: error.message, stack: error.stack }
+            : String(error));
         }
       }
     } catch (error) {
