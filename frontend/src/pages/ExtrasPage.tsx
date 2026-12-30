@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../api/client';
 import { useSeo } from '../hooks/useSeo';
 
@@ -7,7 +7,7 @@ type MangaItem = { id: string; title: string; description: string; cover: string
 type ArtworkItem = { id: number; imageUrl: string; postUrl: string; tags: string[]; score: number; provider: string };
 type FactItem = { id: number; fact: string };
 
-function Panel({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+function Panel({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return <section className="rounded-2xl border border-zinc-800/70 bg-zinc-900/40 p-4 sm:p-5">
     <div className="mb-4"><h2 className="text-lg font-bold text-zinc-100">{title}</h2><p className="mt-1 text-xs text-zinc-500">{subtitle}</p></div>
     {children}
