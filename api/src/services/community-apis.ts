@@ -2,6 +2,7 @@ import type { TtlCache } from './cache';
 
 const SHIKIMORI_ENDPOINT = 'https://shikimori.io/api/v3/titles/graphql';
 const APP_AGENT = 'Watchanime/1.0 (https://watchanime-2jk.pages.dev)';
+const UPSTREAM_TIMEOUT_MS = 8_000;
 
 async function cached<T>(cache: TtlCache, key: string, ttl: number, load: () => Promise<T>): Promise<T> {
   const hit = await cache.get<T>(key);
@@ -12,7 +13,10 @@ async function cached<T>(cache: TtlCache, key: string, ttl: number, load: () => 
 }
 
 async function getJson(url: string, fetchImpl: typeof fetch): Promise<unknown> {
-  const response = await fetchImpl(url, { headers: { accept: 'application/json', 'user-agent': APP_AGENT } });
+  const response = await fetchImpl(url, {
+    headers: { accept: 'application/json', 'user-agent': APP_AGENT },
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+  });
   if (!response.ok) throw new Error('Community API returned HTTP ' + response.status);
   return response.json();
 }
@@ -41,6 +45,7 @@ export async function searchShikimori(
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': APP_AGENT },
       body: JSON.stringify({ query: gql }),
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error('Shikimori returned HTTP ' + response.status);
     const payload = await response.json() as {
@@ -262,6 +267,7 @@ export async function latestAnimeNews(
 ): Promise<AnimeNewsItem[]> {
   return cached(cache, 'ann:news', 900, async () => {
     const response = await fetchImpl('https://www.animenewsnetwork.com/news/rss.xml?ann-edition=us', {
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       headers: { accept: 'application/rss+xml, application/xml, text/xml', 'user-agent': APP_AGENT },
     });
     if (!response.ok) throw new Error('Anime News Network RSS returned HTTP ' + response.status);
