@@ -122,6 +122,8 @@ export function adminRoutes(deps: AppDeps): Hono {
     }),
   );
 
+  authed.get('/source-coverage', async (c) => c.json(await repos.sourceCoverage()));
+
   authed.post('/sync/bulk', (c) => {
     if (!deps.triggerCatalogueSync) {
       throw new AppError(503, 'INTERNAL', 'Bulk catalogue sync is unavailable');
