@@ -329,6 +329,52 @@ export function createRepositories(db: Db) {
     return row?.n ?? 0;
   }
 
+  async function sourceCoverage(): Promise<{
+    totalEpisodes: number;
+    episodesWithSource: number;
+    episodesWithoutSource: number;
+    anime: Array<{ animeId: number; title: string; slug: string; episodeCount: number; withSource: number; withoutSource: number }>;
+  }> {
+    const totals = await db.first<{ total: number; with_source: number }>(
+      `SELECT COUNT(*) AS total,
+              COUNT(CASE WHEN EXISTS (
+                SELECT 1 FROM episode_sources s WHERE s.episode_id = e.id AND s.is_active = 1
+              ) THEN 1 END) AS with_source
+       FROM episodes e`,
+    );
+    const rows = await db.all<{
+      anime_id: number; title: string; slug: string; episode_count: number;
+      with_source: number; without_source: number;
+    }>(
+      `SELECT a.id AS anime_id, a.title, a.slug,
+              COUNT(DISTINCT e.id) AS episode_count,
+              COUNT(DISTINCT CASE WHEN s.id IS NOT NULL THEN e.id END) AS with_source,
+              COUNT(DISTINCT e.id) - COUNT(DISTINCT CASE WHEN s.id IS NOT NULL THEN e.id END) AS without_source
+       FROM anime a
+       LEFT JOIN episodes e ON e.anime_id = a.id
+       LEFT JOIN episode_sources s ON s.episode_id = e.id AND s.is_active = 1
+       GROUP BY a.id, a.title, a.slug
+       HAVING COUNT(DISTINCT e.id) > 0
+       ORDER BY without_source DESC, a.title ASC
+       LIMIT 100`,
+    );
+    const totalEpisodes = totals?.total ?? 0;
+    const episodesWithSource = totals?.with_source ?? 0;
+    return {
+      totalEpisodes,
+      episodesWithSource,
+      episodesWithoutSource: totalEpisodes - episodesWithSource,
+      anime: rows.map((row) => ({
+        animeId: row.anime_id,
+        title: row.title,
+        slug: row.slug,
+        episodeCount: row.episode_count,
+        withSource: row.with_source,
+        withoutSource: row.without_source,
+      })),
+    };
+  }
+
   async function countAdmins(): Promise<number> {
     const row = await db.first<{ n: number }>('SELECT COUNT(*) AS n FROM admin_users');
     return row?.n ?? 0;
@@ -577,6 +623,7 @@ export function createRepositories(db: Db) {
     countAnime,
     countEpisodes,
     countActiveSources,
+    sourceCoverage,
     countAdmins,
     findEpisodeById,
     findEpisodeDuplicate,
