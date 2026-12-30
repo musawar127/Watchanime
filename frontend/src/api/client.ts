@@ -144,6 +144,7 @@ export const api = {
       }),
     me: () => request<{ user: AdminUser }>('/api/admin/me', { headers: adminHeaders() }),
     stats: () => request<AdminStats>('/api/admin/stats', { headers: adminHeaders() }),
+    sourceCoverage: () => request<{ totalEpisodes: number; episodesWithSource: number; episodesWithoutSource: number; anime: Array<{ animeId: number; title: string; slug: string; episodeCount: number; withSource: number; withoutSource: number }> }>('/api/admin/source-coverage', { headers: adminHeaders() }),
     runBulkCatalogueSync: () => request<{ queued: boolean; message: string }>('/api/admin/sync/bulk', {
       method: 'POST', headers: adminHeaders(),
     }),
